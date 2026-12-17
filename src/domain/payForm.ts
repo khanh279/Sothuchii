@@ -7,7 +7,7 @@ import { BILL_OWNER_NAME } from '@/domain/bills';
 import { isOwnerName } from '@/domain/funds';
 import { formatVndInput, parseVndInput, roundVnd } from '@/domain/money';
 import { isInPeriod } from '@/domain/expenses';
-import { payClass } from '@/domain/ledger';
+import { payClass, LOAN_PICK_LABEL, loanRepaymentIds } from '@/domain/ledger';
 import type { Bill } from '@/types/bill';
 import type { DateStr, Period } from '@/types/expense';
 import type { Vnd } from '@/types/money';
@@ -78,15 +78,20 @@ export function formFromPay(pay: Pick<Pay, 'date' | 'note' | 'from' | 'to' | 'am
 
 // ───────────────────────── Nhãn ─────────────────────────
 
-/** Tiêu đề và dòng phụ của một khoản trả trong danh sách (`me`), kể cả nhóm thanh toán bill. */
-export function payLabel(pay: Pay & { kind?: string; groupBills?: string[] }, bills: readonly Bill[]): [string, string] {
-  if (pay.kind === 'grp') return ['Thanh toán bill', (pay.groupBills ?? []).slice().reverse().join(', ')];
+/**
+ * Tiêu đề và dòng phụ của một khoản trả trong danh sách, chỉ theo LOẠI quy ước (Trả bill, Thanh toán nợ, Chuyển tiền, Chuyển nợ bill, Gộp nợ), không ghi cách thanh toán (bill gộp, chọn khoản…).
+ * `repayment`: khoản sổ vay này là trả nợ (xem `loanRepaymentIds`).
+ */
+export function payLabel(pay: Pay & { kind?: string; groupBills?: string[] }, bills: readonly Bill[], repayment = false): [string, string] {
+  if (pay.kind === 'grp') return ['Trả bill', (pay.groupBills ?? []).slice().reverse().join(', ')];
   const titleOf = (id: string) => {
     const bill = bills.find((b) => b.id === id);
     return bill ? bill.title || 'Không tên' : 'bill đã xoá';
   };
   if (pay.kind === 'dt') return ['Chuyển nợ bill', ''];
-  if (pay.lbl) return [pay.lbl, (pay.bills ?? []).map(titleOf).join(', ')];
+  // Trả nợ vay chọn đích danh: `bills` là mã khoản vay, không phải bill.
+  if (pay.lbl === LOAN_PICK_LABEL) return ['Thanh toán nợ', ''];
+  if (pay.lbl) return ['Trả bill', (pay.bills ?? []).map(titleOf).join(', ')];
   const cls = payClass(pay);
   if (cls === 'bt') return ['Gộp nợ', ''];
   if (cls === 'bill') {
@@ -94,7 +99,7 @@ export function payLabel(pay: Pay & { kind?: string; groupBills?: string[] }, bi
     const parts = bill ? String(bill.date).split('-') : [];
     return ['Trả bill', bill ? `${bill.title || 'Không tên'} (${parts.length === 3 ? `${parts[2]}/${parts[1]}` : bill.date})` : ''];
   }
-  return ['Chuyển tiền', ''];
+  return [repayment ? 'Thanh toán nợ' : 'Chuyển tiền', ''];
 }
 
 // ───────────────────────── Lịch sử khoản trả ─────────────────────────
@@ -141,6 +146,7 @@ const isBillish = (pay: Pay): boolean => pay.kind === 'bill' || pay.kind === 'bi
  */
 export function buildPayHistory(pays: readonly Pay[], bills: readonly Bill[], period: Period): PayHistory {
   const inPeriod = pays.filter((pay) => isInPeriod(pay.date, period) && pay.kind !== 'bt');
+  const repaid = loanRepaymentIds(pays); // theo toàn bộ lịch sử, không chỉ trong kỳ
   const sorted = [...inPeriod].sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt);
 
   const dayMap = new Map<DateStr, Pay[]>();
@@ -171,7 +177,7 @@ export function buildPayHistory(pays: readonly Pay[], bills: readonly Bill[], pe
           if (!group.bills.includes(title)) group.bills.push(title);
         }
       } else {
-        rows.push(rowOf([pay.id], pay, pay.amt, false, bills, []));
+        rows.push(rowOf([pay.id], pay, pay.amt, false, bills, [], repaid.has(pay.id)));
       }
     }
     for (const group of groups.values()) {
@@ -189,8 +195,8 @@ export function buildPayHistory(pays: readonly Pay[], bills: readonly Bill[], pe
   };
 }
 
-function rowOf(ids: string[], pay: Pay, amt: Vnd, group: boolean, bills: readonly Bill[], groupBills: string[]): PayRow {
-  const [title, detail] = payLabel(group ? { ...pay, kind: 'grp', groupBills } : pay, bills);
+function rowOf(ids: string[], pay: Pay, amt: Vnd, group: boolean, bills: readonly Bill[], groupBills: string[], repayment = false): PayRow {
+  const [title, detail] = payLabel(group ? { ...pay, kind: 'grp', groupBills } : pay, bills, repayment);
   const rawNote = pay.note && pay.note !== 'Đối soát' && pay.note !== 'Trả nợ' ? pay.note : '';
   return {
     ids,

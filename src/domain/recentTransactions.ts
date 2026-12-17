@@ -13,7 +13,7 @@
  */
 
 import { isOwnerName } from '@/domain/funds';
-import { payClass } from '@/domain/ledger';
+import { payClass, loanRepaymentIds } from '@/domain/ledger';
 import type { DateStr, ExpenseWithId } from '@/types/expense';
 import type { Vnd } from '@/types/money';
 import type { Pay } from '@/types/pay';
@@ -82,6 +82,7 @@ export function buildRecentTransactions({ expenses, pays, categoryName, limit }:
     });
   }
 
+  const repaid = loanRepaymentIds(pays);
   for (const pay of pays) {
     const amount = Math.round(+pay.amt || 0);
     if (!(amount > 0)) continue;
@@ -93,14 +94,15 @@ export function buildRecentTransactions({ expenses, pays, categoryName, limit }:
     const incoming = isOwnerName(to) && !isOwnerName(from);
     if (!out && !incoming) continue;
     const bill = cls === 'bill';
-    const typeLabel = bill ? 'Trả bill' : 'Chuyển tiền';
+    const repay = !bill && repaid.has(pay.id);
+    const typeLabel = bill ? 'Trả bill' : repay ? 'Thanh toán nợ' : 'Chuyển tiền';
     const note = clean(pay.note);
     list.push({
       key: `pay:${pay.id}`,
       kind: 'pay',
       date: String(pay.date),
       order: pay.createdAt || 0,
-      title: out ? `${bill ? 'Trả bill cho' : 'Chuyển cho'} ${to}` : `${from} ${bill ? 'trả bill cho tôi' : 'chuyển cho tôi'}`,
+      title: out ? `${bill ? 'Trả bill cho' : repay ? 'Trả nợ cho' : 'Chuyển cho'} ${to}` : `${from} ${bill ? 'trả bill cho tôi' : repay ? 'trả nợ cho tôi' : 'chuyển cho tôi'}`,
       subtitle: note || typeLabel,
       typeLabel,
       amount,

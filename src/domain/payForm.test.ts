@@ -60,7 +60,11 @@ describe('nhãn', () => {
     expect(payLabel(pay('a', { kind: 'bill', bill: 'b1' }), bills)).toEqual(['Trả bill', 'Ăn trưa (03/10)']);
     expect(payLabel(pay('a', { kind: 'bill', bill: 'b2' }), bills)).toEqual(['Trả bill', 'Không tên (01/10)']);
     expect(payLabel(pay('a', { kind: 'bt' }), bills)).toEqual(['Gộp nợ', '']);
-    expect(payLabel(pay('a', { lbl: 'Thanh toán bill', bills: ['b1', 'xx', 'b2'] }), bills)).toEqual(['Thanh toán bill', 'Ăn trưa, bill đã xoá, Không tên']);
+    expect(payLabel(pay('a', { lbl: 'Thanh toán bill', bills: ['b1', 'xx', 'b2'] }), bills)).toEqual(['Trả bill', 'Ăn trưa, bill đã xoá, Không tên']);
+    // Không ghi cách thanh toán: trả từ bill gộp vẫn là "Trả bill"; trả nợ vay (chọn đích danh hay trả thường) là "Thanh toán nợ".
+    expect(payLabel(pay('a', { lbl: 'Thanh toán bill gộp', bills: ['b1'] }), bills)).toEqual(['Trả bill', 'Ăn trưa']);
+    expect(payLabel(pay('a', { kind: 'vay', lbl: 'Thanh toán khoản vay đã chọn', bills: ['x'] }), bills)).toEqual(['Thanh toán nợ', '']);
+    expect(payLabel(pay('a', { kind: 'vay' }), bills, true)).toEqual(['Thanh toán nợ', '']);
   });
 });
 
@@ -96,7 +100,7 @@ describe('buildPayHistory', () => {
     const rows = buildPayHistory(pays, bills, { mode: 'all' }).days[0].rows;
     expect(rows.map((r) => [r.ids, r.amt, r.group])).toEqual([[['x'], 1000, false], [['s'], 3000, false], [['g2', 'g1'], 15_500, true]]);
     const group = rows[2];
-    expect(group.title).toBe('Thanh toán bill');
+    expect(group.title).toBe('Trả bill');
     expect(group.detail).toBe('Ăn, Phim'); // thứ tự đảo như PWA (bản ghi mới trước → đảo lại)
     expect(group.tone).toBe('mid');
     expect(rows[1].title).toBe('Trả bill');

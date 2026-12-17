@@ -72,7 +72,7 @@ describe('thanh toán bill gộp: chỉ trừ vào bill đã chọn, bill cũ tr
 
     const rows = buildPayHistory(pays, bills, OCT).days.flatMap((day) => day.rows);
     expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ title: MERGED_PAY_LABEL, detail: 'B1, B2' });
+    expect(rows[0]).toMatchObject({ title: 'Trả bill', detail: 'B1, B2' });
     const entries = buildTransactionEntries({ expenses: [], payRows: rows, pays });
     expect(filterTransactions(entries, 'bill')).toHaveLength(1);
     expect(filterTransactions(entries, 'loanBill')).toHaveLength(1);

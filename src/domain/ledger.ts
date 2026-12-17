@@ -287,6 +287,19 @@ export interface LedgerItem {
   s: string;
 }
 
+/** Mã các khoản trả sổ vay là THANH TOÁN NỢ (làm giảm số đang nợ giữa "Tôi" và người kia lúc đó), khác với cho vay / chuyển tiền mới. */
+export function loanRepaymentIds(pays: readonly Pay[]): Set<string> {
+  const balances = new Map<string, Vnd>();
+  const ids = new Set<string>();
+  for (const event of debtEvents([], pays)) {
+    if (event.led !== 'loan') continue;
+    const prev = balances.get(event.who) ?? 0;
+    if (event.k === 'pay' && event.pay && !isNearZero(prev) && prev * event.v < 0) ids.add(event.pay.id);
+    balances.set(event.who, roundVnd(prev + event.v));
+  }
+  return ids;
+}
+
 /** Nhãn dòng trong sổ (`nxLbl`). `prev` là số dư ngay trước dòng này. */
 export function eventLabel(event: DebtEvent, prev: Vnd): string {
   const who = event.who;

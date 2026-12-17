@@ -2,6 +2,9 @@ import type { Dictionary } from '@/i18n/translate';
 
 /** Tiếng Anh — nhóm 5: các chuỗi ghép phát hiện khi chạy thử giao diện (nhãn trạng thái, tiêu đề ghép từ hằng số…). */
 export const part5: Dictionary = {
+  'Thanh toán nợ': 'Debt payment',
+  'Trả nợ cho {0}': 'Debt payment to {0}',
+  '{0} trả nợ cho tôi': '{0} paid me back',
   'Chọn 1 khoản': 'Pick one item',
   'Trả {0}': 'Pay {0}',
   'Chọn thêm khoản, còn {0} chưa phân bổ.': 'Select more items: {0} not yet allocated.',
