@@ -2,6 +2,10 @@ import type { Dictionary } from '@/i18n/translate';
 
 /** Tiếng Anh — nhóm 5: các chuỗi ghép phát hiện khi chạy thử giao diện (nhãn trạng thái, tiêu đề ghép từ hằng số…). */
 export const part5: Dictionary = {
+  'Đã chuyển nợ ({0})': 'Transferred debts ({0})',
+  'Xóa lịch sử chuyển nợ': 'Clear transfer history',
+  'Ẩn {0} lần chuyển nợ khỏi danh sách này.': 'Hide {0} {0|debt transfer|debt transfers} from this list.',
+  'Đã xóa lịch sử {0} lần chuyển nợ': 'Cleared {0} {0|debt transfer|debt transfers} from history',
   'Quay lại': 'Back',
   'Lịch sử nợ': 'Debt history',
   'Lịch sử nợ {0}': 'Debt history · {0}',

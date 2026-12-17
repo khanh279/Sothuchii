@@ -83,7 +83,7 @@ export function PersonPaidCard({ lists }: { lists: PersonDebtLists }) {
  * `keys`: khoá các khoản đã trả đang hiện, dùng để ẩn (và hoàn tác ẩn) khi "Xóa lịch sử".
  * `hiddenKeys`: khoá các khoản đã trả của trang này đang bị ẩn; có thì trong thẻ có nút "Hiển thị lại" để đưa chúng trở lại (thẻ vẫn hiện dù đã ẩn hết).
  */
-export function PaidStack({ count, keys, hiddenKeys = [], children }: { count: number; keys: readonly string[]; hiddenKeys?: readonly string[]; children: ReactNode }) {
+export function PaidStack({ count, keys, hiddenKeys = [], text, children }: { count: number; keys: readonly string[]; hiddenKeys?: readonly string[]; text?: { title: string; confirmTitle: string; message: string; done: string }; children: ReactNode }) {
   const colors = useColors();
   const toast = useToast();
   const { hide, unhide } = useHiddenPaid();
@@ -95,7 +95,7 @@ export function PaidStack({ count, keys, hiddenKeys = [], children }: { count: n
     <View style={[styles.stack, { backgroundColor: colors.surface }]}>
       <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setOpen((value) => !value)} style={styles.head}>
         <AppText weight="semibold" color={colors.muted} style={styles.title}>
-          Đã thanh toán ({count})
+          {text?.title ?? `Đã thanh toán (${count})`}
         </AppText>
         <View style={{ transform: [{ rotate: open ? '-90deg' : '90deg' }] }}>
           <SvgIcon name="chevronRight" size={16} color={colors.muted} strokeWidth={2} />
@@ -126,8 +126,8 @@ export function PaidStack({ count, keys, hiddenKeys = [], children }: { count: n
       )}
       {confirm && (
         <ConfirmDialog
-          title="Xóa lịch sử đã thanh toán"
-          message={`Ẩn ${count} khoản đã thanh toán khỏi danh sách này.`}
+          title={text?.confirmTitle ?? 'Xóa lịch sử đã thanh toán'}
+          message={text?.message ?? `Ẩn ${count} khoản đã thanh toán khỏi danh sách này.`}
           note="Chỉ ẩn khỏi danh sách này; dữ liệu và lịch sử giao dịch vẫn giữ nguyên."
           confirmLabel="Xóa"
           busy={busy}
@@ -137,7 +137,7 @@ export function PaidStack({ count, keys, hiddenKeys = [], children }: { count: n
             try {
               await hide(keys);
               setConfirm(false);
-              toast.show(`Đã xóa lịch sử ${count} khoản đã thanh toán`, {
+              toast.show(text?.done ?? `Đã xóa lịch sử ${count} khoản đã thanh toán`, {
                 action: {
                   label: 'Hoàn tác',
                   onPress: () => {

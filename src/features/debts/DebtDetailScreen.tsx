@@ -9,6 +9,7 @@ import { PrimaryButton, ScreenTitle, SectionHeader } from '@/components/design';
 import { SvgIcon } from '@/components/svg-icon';
 import { DebtImageSheet } from '@/features/debts/DebtImageSheet';
 import { PersonPaidCard } from '@/features/debts/PaidStack';
+import { TransferHistoryCard } from '@/features/debts/TransferHistoryCard';
 import { PartialAmountSheet, PaymentConfirmSheet } from '@/components/payment-panel';
 import { PayPageFrame } from '@/components/pay-page-frame';
 import { PAY_ACTION_BAR_CLEARANCE, PayActionBar } from '@/components/pay-action-bar';
@@ -350,6 +351,7 @@ function PersonView({
       )}
 
       {!selection && <PersonPaidCard lists={lists} />}
+      {!selection && <TransferHistoryCard transfers={transfers} busy={busy} onUndo={(record) => void run(() => deletePaySynced([record.payId]), () => 'Đã hoàn tác chuyển nợ')} />}
 
       {detail.history.length > 0 && (
         <View style={styles.history}>
@@ -393,47 +395,6 @@ function PersonView({
         </View>
       )}
 
-      {transfers.length > 0 && (
-        <View style={styles.history}>
-          <SectionHeader title="Lịch sử chuyển nợ bill" subtitle="Hoàn tác bằng cách bấm hai lần" />
-          {transfers.map((record) => {
-            const armed = armedUndo === record.id;
-            return (
-              <View key={record.id} style={[styles.historyRow, { backgroundColor: colors.surface }]}>
-                <View style={styles.flex}>
-                  <AppText weight="semibold" style={styles.rowTitle}>
-                    {record.note}
-                  </AppText>
-                  <AppText color={colors.muted} style={styles.small}>
-                    {formatVnDate(record.date)}
-                  </AppText>
-                </View>
-                <Pressable
-                  accessibilityRole="button"
-                  disabled={busy}
-                  onPress={() => {
-                    if (!armed) {
-                      setArmedUndo(record.id);
-                      setTimeout(() => setArmedUndo((current) => (current === record.id ? null : current)), 3500);
-                      return;
-                    }
-                    setArmedUndo(null);
-                    void run(
-                      () => deletePaySynced([record.payId]),
-                      () => 'Đã hoàn tác chuyển nợ',
-                    );
-                  }}
-                  style={[styles.undo, { backgroundColor: armed ? colors.danger : colors.surface, borderColor: colors.danger }]}
-                >
-                  <AppText weight="semibold" color={armed ? '#FFFFFF' : colors.danger} style={styles.actionText}>
-                    {armed ? 'Chắc chắn?' : 'Hoàn tác'}
-                  </AppText>
-                </Pressable>
-              </View>
-            );
-          })}
-        </View>
-      )}
     </View>
   );
 }
