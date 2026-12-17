@@ -242,7 +242,7 @@ export default function BillCalcScreen({ existing = null, onFinished }: { existi
 
       <SplitReceipt split={split} showTotal showWarning={showProblem} />
 
-      <View>
+      <View style={formStyles.actions}>
         <FormSaveButton label={existing ? 'Lưu thay đổi' : 'Lưu bill'} busy={saving} onPress={() => void save()} />
       </View>
 
