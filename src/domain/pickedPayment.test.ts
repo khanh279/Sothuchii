@@ -4,7 +4,7 @@ import { loanLineViews } from './loanAllocation';
 import { isPickableBill, pickedNote, summarizePicked } from './pickedPayment';
 
 // DỮ LIỆU MẪU do tôi tự tạo; KHÔNG phải dữ liệu thật của người dùng. Tiền: ĐỒNG.
-const item = (billId: string, remaining: number, over: Partial<BillPairItem> = {}): BillPairItem => ({ billId, title: billId, date: '2025-10-01', amount: remaining, paid: 0, remaining, state: 'unpaid', offset: false, ...over });
+const item = (billId: string, remaining: number, over: Partial<BillPairItem> = {}): BillPairItem => ({ billId, title: billId, date: '2025-10-01', amount: remaining, paid: 0, remaining, moved: 0, state: 'unpaid', offset: false, ...over });
 const pair = { from: 'Tôi', to: 'An' }; // tôi nợ An
 const line = (id: string, v: number): LoanLine => ({ id, date: '2025-10-01', title: id, v });
 const base = { owner: 'Tôi', pair, billItems: [item('B1', 30_000), item('B2', 20_000), item('B3', 10_000, { offset: true })], loanViews: [] as ReturnType<typeof loanLineViews>, loanNet: 0, pickedBills: new Set<string>(), pickedLoans: new Set<number>() };

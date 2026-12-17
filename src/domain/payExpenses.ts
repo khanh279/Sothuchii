@@ -11,6 +11,7 @@ import { allocateBillPayments } from '@/domain/billAllocation';
 import { BILL_OWNER_NAME, DEFAULT_BILL_CATEGORY, DEFAULT_BILL_TITLE, planBillExpenseSync, type BillSyncAction } from '@/domain/bills';
 import type { LinkedExpenseSnapshot } from '@/domain/funds';
 import { payClass } from '@/domain/ledger';
+import { isDebtTransferPay } from '@/domain/transferBills';
 import { payExpenseRefs } from '@/domain/pays';
 import type { Bill } from '@/types/bill';
 import type { DateStr, ExpenseRef } from '@/types/expense';
@@ -32,6 +33,7 @@ export function allocatePayments(bills: readonly Bill[], pays: readonly Pay[]): 
   const result: Record<string, PayAllocation[]> = {};
   for (const [pay, takes] of allocateBillPayments(bills, pays).byPay) {
     if (String(pay.from || '').trim() !== BILL_OWNER_NAME) continue; // chỉ khi tôi trả họ (nợ của tôi giảm)
+    if (isDebtTransferPay(pay)) continue; // chuyển nợ không phải tôi chi tiền: không sinh chi tiêu cá nhân
     const label = payClass(pay) === 'bt' ? 'Bù trừ nợ ' : 'Trả ';
     const kept: PayAllocation[] = [];
     for (const { slot, amount } of takes) {

@@ -12,6 +12,7 @@ import { BILL_OWNER_NAME, computeSplit } from '@/domain/bills';
 import { isInPeriod } from '@/domain/expenses';
 import { isOwnerName } from '@/domain/funds';
 import { roundVnd } from '@/domain/money';
+import { isDebtTransferPay, withTransferBills } from '@/domain/transferBills';
 import type { Bill } from '@/types/bill';
 import type { DateStr, Period } from '@/types/expense';
 import type { Vnd } from '@/types/money';
@@ -60,9 +61,9 @@ export const isReconciliation = (pay: Pick<Pay, 'ds' | 'note'>): boolean => !!pa
  * Mọi biến động nợ liên quan đến "Tôi", theo thời gian (`nxEvs`): gợi ý chuyển tiền của từng bill và các khoản trả.
  * Khoản trả không có số tiền > 0, hoặc không liên quan đến "Tôi" thì bỏ qua. Cùng ngày xếp theo `createdAt`.
  */
-export function debtEvents(bills: readonly Bill[], pays: readonly Pay[]): DebtEvent[] {
+export function debtEvents(input: readonly Bill[], pays: readonly Pay[]): DebtEvent[] {
   const events: DebtEvent[] = [];
-  for (const bill of bills) {
+  for (const bill of withTransferBills(input, pays)) {
     for (const transfer of computeSplit(bill.people).transfers) {
       const from = clean(transfer.from);
       const to = clean(transfer.to);
@@ -291,6 +292,8 @@ export function eventLabel(event: DebtEvent, prev: Vnd): string {
   const who = event.who;
   if (event.k === 'bt') return 'Gộp nợ';
   if (event.k === 'bill') return event.bill?.title || 'Không tên';
+  // Khoản của một lần "Chuyển nợ bill": không phải thanh toán, ghi chú nói rõ ai nợ ai.
+  if (event.pay && isDebtTransferPay(event.pay)) return 'Chuyển nợ bill';
   if (event.led === 'bill') return event.v > 0 ? `Tôi trả ${who}` : `${who} trả tôi`;
   const next = prev + event.v;
   if (isNearZero(prev) || prev * event.v > 0) return event.v > 0 ? `Tôi cho ${who} vay` : `${who} cho tôi vay`;
@@ -376,7 +379,8 @@ export interface PairDebt {
  * Nợ bill theo từng cặp người trong kỳ đang xem (`nxPairs`): cộng gợi ý chuyển tiền của bill và các khoản trả thuộc sổ bill
  * (kể cả giữa hai người khác "Tôi"). Chỉ giữ cặp còn lệch từ 50 đồng; cặp có "Tôi" là người nhận lên trước, rồi "Tôi" là người trả.
  */
-export function pairDebts(bills: readonly Bill[], pays: readonly Pay[], period: Period): PairDebt[] {
+export function pairDebts(input: readonly Bill[], pays: readonly Pay[], period: Period): PairDebt[] {
+  const bills = withTransferBills(input, pays);
   const map = new Map<string, { a: string; b: string; v: number; n: number }>();
   const add = (from: string, to: string, amount: number) => {
     if (!from || !to || from === to) return;

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { PayActionBar } from '@/components/pay-action-bar';
@@ -8,12 +8,15 @@ import { SheetFrame, SheetHeader, useSheetClose } from '@/components/sheet-frame
 import { SvgIcon } from '@/components/svg-icon';
 import { useToast } from '@/components/toast';
 import { recordMergedPaymentSynced } from '@/data/payService';
+import { debtTransferOptions } from '@/domain/billDebtTransfer';
 import type { BillPair } from '@/domain/billPairs';
+import { DebtTransferSheet } from '@/features/bills/DebtTransferSheet';
 import { TransferAmountText } from '@/features/bills/TransferAmountText';
 import { TransferNames } from '@/features/bills/TransferNames';
 import { describeDebtError } from '@/features/debts/hooks';
 import { useColors } from '@/hooks/use-colors';
 import { formatVnd } from '@/utils/format';
+import { AppText } from '@/components/app-text';
 
 interface Props {
   /** Các bill làm phạm vi thanh toán (một bill ở chi tiết bill, nhiều bill ở bill gộp). */
@@ -37,18 +40,17 @@ export function BillPayFlow({ billIds, pairs, scope, visible, reload }: Props) {
   const [chooseOpen, setChooseOpen] = useState(false);
   const [payKey, setPayKey] = useState<string | null>(null);
   const payPair = pairs.find((pair) => pair.key === payKey) ?? null;
+  // Chuyển nợ bill: hai khoản nối nhau (A trả B, B trả C) trong các bill này được đổi thành A trả thẳng C (chỉ sổ bill).
+  const transferOptions = useMemo(() => debtTransferOptions(pairs), [pairs]);
+  const [transferOpen, setTransferOpen] = useState(false);
 
   return (
     <>
-      <PayActionBar
-        visible={visible}
-        bottom={16}
-        onPress={() => setChooseOpen(true)}
-      />
+      <PayActionBar visible={visible} bottom={16} onPress={() => setChooseOpen(true)} />
       {chooseOpen && (
         <SheetFrame onClose={() => setChooseOpen(false)}>
           <SheetHeader title="Chọn khoản thanh toán" />
-          <PairChoices pairs={pairs} onPick={setPayKey} />
+          <PairChoices pairs={pairs} onPick={setPayKey} onTransfer={() => setTransferOpen(true)} />
         </SheetFrame>
       )}
       {payPair && (
@@ -67,12 +69,23 @@ export function BillPayFlow({ billIds, pairs, scope, visible, reload }: Props) {
           />
         </PaymentSheet>
       )}
+      {transferOpen && (
+        <DebtTransferSheet
+          billIds={billIds}
+          options={transferOptions}
+          onClose={() => setTransferOpen(false)}
+          onDone={async (message) => {
+            if (message) toast.show(message);
+            await reload();
+          }}
+        />
+      )}
     </>
   );
 }
 
-/** Danh sách cặp trong tờ nổi: chọn xong tờ trượt xuống rồi mở bảng thanh toán của cặp đó. */
-function PairChoices({ pairs, onPick }: { pairs: readonly BillPair[]; onPick: (key: string) => void }) {
+/** Danh sách cặp trong tờ nổi: chọn xong tờ trượt xuống rồi mở bảng thanh toán của cặp đó. Luôn có mục "Chuyển nợ bill" ở cuối (chưa có cách chuyển thì tờ đó giải thích vì sao). */
+function PairChoices({ pairs, onPick, onTransfer }: { pairs: readonly BillPair[]; onPick: (key: string) => void; onTransfer: () => void }) {
   const colors = useColors();
   const hide = useSheetClose();
   return (
@@ -83,18 +96,37 @@ function PairChoices({ pairs, onPick }: { pairs: readonly BillPair[]; onPick: (k
           accessibilityRole="button"
           accessibilityLabel={`${pair.from} trả ${pair.to} ${formatVnd(pair.remaining)}`}
           onPress={() => hide(() => onPick(pair.key))}
-          style={({ pressed }) => [styles.choice, index > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line }, { opacity: pressed ? 0.7 : 1 }]}>
+          style={({ pressed }) => [styles.choice, index > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line }, { opacity: pressed ? 0.7 : 1 }]}
+        >
           <TransferNames from={pair.from} to={pair.to} style={styles.name} />
           <TransferAmountText from={pair.from} to={pair.to} amount={pair.remaining} style={styles.amount} />
           <SvgIcon name="chevronRight" size={16} color={colors.muted} strokeWidth={2} />
         </Pressable>
       ))}
+      {
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Chuyển nợ bill"
+          onPress={() => hide(onTransfer, true)}
+          style={({ pressed }) => [styles.choice, { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line }, { opacity: pressed ? 0.7 : 1 }]}
+        >
+          <View style={[styles.transferIcon, { backgroundColor: colors.primarySoft }]}>
+            <SvgIcon name="swapCircle" size={18} color={colors.primary} strokeWidth={2} />
+          </View>
+          <AppText weight="semibold" color={colors.primary} style={[styles.name, styles.flex]}>
+            Chuyển nợ bill
+          </AppText>
+          <SvgIcon name="chevronRight" size={16} color={colors.muted} strokeWidth={2} />
+        </Pressable>
+      }
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  flex: { flex: 1, minWidth: 0 },
   choices: { paddingTop: 6 },
+  transferIcon: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
   choice: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 12 },
   name: { fontSize: 15.5, lineHeight: 21 },
   amount: { fontSize: 15.5, lineHeight: 21 },

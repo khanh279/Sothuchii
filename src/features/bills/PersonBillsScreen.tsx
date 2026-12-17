@@ -13,6 +13,7 @@ import { personBillRows } from '@/domain/billPerson';
 import { DEBT_ZERO } from '@/domain/ledger';
 import { periodFromParams, periodTitle } from '@/domain/expenses';
 import { describeDebtError, useDebtData } from '@/features/debts/hooks';
+import { isTransferBillId } from '@/domain/transferBills';
 import { useColors } from '@/hooks/use-colors';
 import { formatVnDate, todayStr } from '@/utils/date';
 import { formatVnd } from '@/utils/format';
@@ -98,7 +99,7 @@ export default function PersonBillsScreen() {
                 tone={row.remaining < DEBT_ZERO ? 'mid' : row.dir < 0 ? 'owe' : 'get'}
                 meta="Còn lại"
                 accessibilityLabel={`Chi tiết bill ${row.title}, ${formatVnd(Math.abs(row.amount))}`}
-                onPress={() => router.push({ pathname: '/chia-bill/chi-tiet', params: { id: row.id } })}
+                onPress={() => (isTransferBillId(row.id) ? undefined : router.push({ pathname: '/chia-bill/chi-tiet', params: { id: row.id } }))}
               />
             ))
           )}

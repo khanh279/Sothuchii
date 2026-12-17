@@ -20,7 +20,7 @@ import { formatVnd } from '@/utils/format';
 import { router } from '@/utils/safe-router';
 
 /** Màu nhãn: đã thanh toán xanh lá, chưa thanh toán đỏ, một phần vàng cam (như chi tiết bill). */
-const STATE_TONE: Record<TransferPayState, 'get' | 'owe' | 'warn'> = { paid: 'get', unpaid: 'owe', partial: 'warn' };
+const STATE_TONE: Record<TransferPayState, 'get' | 'owe' | 'warn'> = { paid: 'get', unpaid: 'owe', partial: 'warn', moved: 'get' };
 
 type RowProps = ReturnType<typeof import('@/hooks/use-single-open-row').useSingleOpenRow>['rowProps'];
 

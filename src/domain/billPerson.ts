@@ -11,6 +11,7 @@
  */
 
 import { allocateBillPayments } from '@/domain/billAllocation';
+import { withTransferBills } from '@/domain/transferBills';
 import { BILL_OWNER_NAME } from '@/domain/bills';
 import { toneOf, type Tone } from '@/domain/debtDetail';
 import { isInPeriod } from '@/domain/expenses';
@@ -66,13 +67,13 @@ export function personBillRows(bills: readonly Bill[], pays: readonly Pay[], per
         title: slot.bill.title || 'Không tên',
         date: String(slot.bill.date),
         amount: dir * slot.amount,
-        paid: roundVnd(slot.amount - slot.left),
+        paid: Math.max(0, roundVnd(slot.amount - slot.left - slot.moved)),
         remaining: slot.left,
         dir,
       });
     }
   }
-  const dateOf = new Map(bills.map((bill) => [bill.id, bill.createdAt || 0]));
+  const dateOf = new Map(withTransferBills(bills, pays).map((bill) => [bill.id, bill.createdAt || 0]));
   rows.sort((a, b) => a.date.localeCompare(b.date) || (dateOf.get(a.id) ?? 0) - (dateOf.get(b.id) ?? 0));
   const net = roundVnd(rows.reduce((sum, row) => sum + row.dir * row.remaining, 0));
   const iOwe = net < 0;
@@ -89,7 +90,7 @@ export interface PersonBillSummary {
 /** Cấp 1: mỗi người có bill chưa thanh toán xong trong kỳ một số tiền; người đã thanh toán xong mọi bill của kỳ thì không có. */
 export function personBillSummary(bills: readonly Bill[], pays: readonly Pay[], period: Period): PersonBillSummary[] {
   const people = new Set<string>();
-  for (const event of debtEvents(bills, [])) {
+  for (const event of debtEvents(withTransferBills(bills, pays), [])) {
     if (event.led === 'bill' && event.k === 'bill' && event.bill && isInPeriod(event.bill.date, period)) people.add(event.who);
   }
   const result: PersonBillSummary[] = [];

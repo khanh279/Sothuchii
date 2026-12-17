@@ -85,6 +85,7 @@ export function payLabel(pay: Pay & { kind?: string; groupBills?: string[] }, bi
     const bill = bills.find((b) => b.id === id);
     return bill ? bill.title || 'Không tên' : 'bill đã xoá';
   };
+  if (pay.kind === 'dt') return ['Chuyển nợ bill', ''];
   if (pay.lbl) return [pay.lbl, (pay.bills ?? []).map(titleOf).join(', ')];
   const cls = payClass(pay);
   if (cls === 'bt') return ['Gộp nợ', ''];

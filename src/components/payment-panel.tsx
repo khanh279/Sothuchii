@@ -293,7 +293,7 @@ function Choices({
 }
 
 /** Khung một bước (xác nhận / nhập số): tiêu đề, cảnh báo (nếu có), dòng "A trả B", nội dung, hai nút Huỷ / Xác nhận. Huỷ đóng tờ bước có hiệu ứng (về lại tờ đáy). */
-function StepCard({
+export function StepCard({
   title,
   message,
   problem,

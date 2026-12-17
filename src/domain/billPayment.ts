@@ -13,7 +13,7 @@ import type { Vnd } from '@/types/money';
 import type { Pay } from '@/types/pay';
 import { roundVnd } from '@/domain/money';
 
-export type TransferPayState = 'paid' | 'unpaid' | 'partial';
+export type TransferPayState = 'paid' | 'unpaid' | 'partial' | 'moved';
 
 export interface BillTransferStatus {
   from: string;
@@ -21,8 +21,11 @@ export interface BillTransferStatus {
   /** Tổng số tiền cần chuyển theo bill. */
   amount: Vnd;
   /** Đã trả (đã phân bổ vào khoản chuyển này) và còn thiếu. */
+  /** Đã trả thật (không gồm phần đã chuyển nợ) và còn thiếu. */
   paid: Vnd;
   remaining: Vnd;
+  /** Phần đã chuyển nợ sang người khác (xem `billDebtTransfer`). */
+  moved: Vnd;
   state: TransferPayState;
 }
 
@@ -34,9 +37,11 @@ export function billTransferStatuses(bills: readonly Bill[], pays: readonly Pay[
       billId,
       slots.map((slot) => {
         const remaining = slot.left < DEBT_ZERO ? 0 : slot.left;
-        const paid = roundVnd(slot.amount - remaining);
-        const state: TransferPayState = remaining <= 0 ? 'paid' : paid < DEBT_ZERO ? 'unpaid' : 'partial';
-        return { from: slot.from, to: slot.to, amount: slot.amount, paid, remaining, state };
+        const moved = roundVnd(slot.moved);
+        const paid = Math.max(0, roundVnd(slot.amount - remaining - moved));
+        // Chuyển nợ hết (chưa trả đồng nào) là "Đã chuyển nợ", không phải đã thanh toán.
+        const state: TransferPayState = remaining <= 0 ? (moved >= 1 && paid < DEBT_ZERO ? 'moved' : 'paid') : paid < DEBT_ZERO ? 'unpaid' : 'partial';
+        return { from: slot.from, to: slot.to, amount: slot.amount, paid, remaining, moved, state };
       }),
     );
   }
@@ -49,7 +54,7 @@ export function billTransferStatuses(bills: readonly Bill[], pays: readonly Pay[
  * kể cả khi mới thanh toán một phần.
  */
 export function billSettled(statuses: readonly BillTransferStatus[] | undefined): boolean {
-  return (statuses ?? []).every((status) => status.state === 'paid');
+  return (statuses ?? []).every((status) => status.state === 'paid' || status.state === 'moved');
 }
 
 /**
@@ -65,4 +70,5 @@ export const TRANSFER_STATE_LABEL: Record<TransferPayState, string> = {
   paid: 'Đã thanh toán',
   unpaid: 'Chưa thanh toán',
   partial: 'Thanh toán một phần',
+  moved: 'Đã chuyển nợ',
 };

@@ -1,5 +1,5 @@
 import { Stack, useLocalSearchParams } from 'expo-router';
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, View, type HostInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -16,6 +16,7 @@ import { TRANSFER_STATE_LABEL, billTransferStatuses, type BillTransferStatus, ty
 import { findBillById } from '@/domain/billHistory';
 import { buildBillPairsFor } from '@/domain/billPairs';
 import { resolveCategory } from '@/domain/expenses';
+import { transferLinks, withTransferIds } from '@/domain/transferBills';
 import { PAY_ACTION_BAR_CLEARANCE } from '@/components/pay-action-bar';
 import { BillPayFlow } from '@/features/bills/BillPayFlow';
 import { SHARE_BASE_URL } from '@/constants/share';
@@ -32,7 +33,7 @@ import { formatVnDate } from '@/utils/date';
 import { formatVnd } from '@/utils/format';
 
 /** Màu nhãn theo trạng thái khoản chuyển: đã thanh toán xanh lá, chưa thanh toán đỏ, một phần vàng cam. */
-const STATE_TONE: Record<TransferPayState, StatusTone> = { paid: 'get', unpaid: 'owe', partial: 'warn' };
+const STATE_TONE: Record<TransferPayState, StatusTone> = { paid: 'get', unpaid: 'owe', partial: 'warn', moved: 'info' };
 
 /**
  * Chi tiết MỘT bill đã chia (tham số route `id` = mã bill, không dùng tên/ngày/số tiền). Chỉ xem, MỘT khung gồm ba phần cách nhau bằng đường kẻ:
@@ -55,11 +56,19 @@ export default function BillDetailScreen() {
   const bill = findBillById(bills, id);
   const category = bill ? resolveCategory(settings, bill.cat) : null;
   const split = bill ? computeSplit(bill.people) : null;
-  const statuses = bill ? (billTransferStatuses(bills, pays).get(bill.id) ?? []) : [];
+  const allStatuses = useMemo(() => billTransferStatuses(bills, pays), [bills, pays]);
+  const statuses = bill ? (allStatuses.get(bill.id) ?? []) : [];
+  // Khoản nợ MỚI sinh ra khi chuyển nợ từ bill này: nằm cùng bill gốc (cùng được tính, hiển thị và thanh toán).
+  const incoming = bill
+    ? transferLinks(pays)
+        .filter((link) => link.bills.includes(bill.id))
+        .flatMap((link) => (allStatuses.get(link.id) ?? []).map((status) => ({ status, caption: link.title })))
+    : [];
+  const scope = bill ? withTransferIds(pays, [bill.id]) : [];
   /** Chỉ xuất ảnh khi bill hợp lệ và chia được (bill lỗi mức cố định chỉ hiện cảnh báo). */
   const canExport = loaded && !error && !!bill && !!category && !!split && !split.bad;
   // Khoản còn phải thanh toán của riêng bill này (đã trừ các khoản trả thực tế); còn khoản nào thì hiện nút Thanh toán ở đáy.
-  const pairs = bill ? buildBillPairsFor(bills, pays, [bill.id]) : [];
+  const pairs = bill ? buildBillPairsFor(bills, pays, scope) : [];
   const canPay = loaded && !error && !!bill && pairs.length > 0;
 
   /** Chia sẻ liên kết XEM bill chỉ đọc (dữ liệu nằm trong địa chỉ, không qua máy chủ): mở bảng chia sẻ hoặc sao chép liên kết. */
@@ -156,7 +165,7 @@ export default function BillDetailScreen() {
                     return <PersonAmountRow key={row.index} first={index === 0} name={row.name} caption={`Đã chi: ${formatVnd(row.paid)}\n${shareLabel(row)}: ${formatVnd(row.share)}`} amount={amount} tone={tone} />;
                   })}
                 </View>
-                {statuses.length > 0 && (
+                {statuses.length + incoming.length > 0 && (
                   <>
                     <Band />
                     <View style={styles.part}>
@@ -165,6 +174,9 @@ export default function BillDetailScreen() {
                       </AppText>
                       {statuses.map((transfer, index) => (
                         <TransferRow key={`${transfer.from}>${transfer.to}>${index}`} first={index === 0} transfer={transfer} />
+                      ))}
+                      {incoming.map(({ status, caption }, index) => (
+                        <TransferRow key={`in>${status.from}>${status.to}>${index}`} first={statuses.length + index === 0} transfer={status} caption={caption} />
                       ))}
                     </View>
                   </>
@@ -193,7 +205,7 @@ export default function BillDetailScreen() {
       <Stack.Screen options={{ title: 'Chi tiết bill', headerShown: false }} />
       <ScreenTitle title="Chi tiết bill" topInset={insets.top} />
       {body}
-      {bill && <BillPayFlow billIds={[bill.id]} pairs={pairs} visible={canPay} reload={reload} />}
+      {bill && <BillPayFlow billIds={scope} pairs={pairs} visible={canPay} reload={reload} />}
     </View>
   );
 }
@@ -227,10 +239,10 @@ function ExportIcon({ icon, label, busy, disabled, onPress }: { icon: IconName; 
 }
 
 /** Một khoản chuyển: người trả → người nhận, tổng số tiền, và ngay trong cụm đó là trạng thái (kèm đã trả / còn thiếu nếu một phần). */
-function TransferRow({ transfer, first }: { transfer: BillTransferStatus; first: boolean }) {
+function TransferRow({ transfer, first, caption }: { transfer: BillTransferStatus; first: boolean; caption?: string }) {
   const colors = useColors();
   /** Đã thanh toán đủ: gạch ngang tên và số tiền để thấy khoản đã hoàn thành. */
-  const done = transfer.state === 'paid';
+  const done = transfer.state === 'paid' || transfer.state === 'moved';
   return (
     <View
       style={[styles.transfer, !first && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line }]}
@@ -245,6 +257,16 @@ function TransferRow({ transfer, first }: { transfer: BillTransferStatus; first:
         {transfer.state === 'partial' && (
           <AppText color={colors.muted} style={styles.transferNote}>
             Đã trả {formatVnd(transfer.paid)} · Còn thiếu {formatVnd(transfer.remaining)}
+          </AppText>
+        )}
+        {transfer.moved > 0 && (
+          <AppText color={colors.muted} style={styles.transferNote}>
+            Đã chuyển nợ {formatVnd(transfer.moved)}
+          </AppText>
+        )}
+        {!!caption && (
+          <AppText color={colors.muted} style={styles.transferNote}>
+            {caption}
           </AppText>
         )}
       </View>

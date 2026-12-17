@@ -87,10 +87,17 @@ export function usePersonDebtLists(bills: readonly Bill[], pays: readonly Pay[],
     const lines = loanLines(debtEvents(bills, pays), name);
     // Các dòng chỉ gồm những khoản phát sinh sau lần sổ vay về 0 gần nhất nên tổng có dấu của chúng chính là nợ vay ròng hiện tại.
     const loanList = loanLineViews(lines, lines.reduce((sum, line) => sum + line.v, 0));
-    const pair = buildBillPairs(bills, pays, ALL_TIME).find((item) => (item.from === BILL_OWNER_NAME && item.to === name) || (item.to === BILL_OWNER_NAME && item.from === name)) ?? null;
-    const allItems = pair ? buildBillPairItems(bills, pays, pair) : [];
+    const isPair = (item: { from: string; to: string }) => (item.from === BILL_OWNER_NAME && item.to === name) || (item.to === BILL_OWNER_NAME && item.from === name);
+    let pair = buildBillPairs(bills, pays, ALL_TIME).find(isPair) ?? null;
+    let allItems = pair ? buildBillPairItems(bills, pays, pair) : [];
+    if (!pair) {
+      // Khoản nợ đã chuyển hết sang người khác: vẫn hiện (gạch + ghi chú chuyển nợ) dù cặp không còn nợ.
+      const settled = buildBillPairs(bills, pays, ALL_TIME, true).find(isPair);
+      const settledItems = settled ? buildBillPairItems(bills, pays, settled) : [];
+      if (settled && settledItems.some((item) => item.moved > 0)) allItems = settledItems;
+    }
     const billItems = allItems.filter((item) => item.remaining > 0);
-    const paidBillItems = allItems.filter((item) => !item.offset && item.state === 'paid');
+    const paidBillItems = allItems.filter((item) => !item.offset && (item.state === 'paid' || item.state === 'moved'));
     return { loanList, pair, billItems, paidBillItems };
   }, [bills, pays, name]);
 }

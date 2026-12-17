@@ -16,7 +16,8 @@ import { PaymentSheet } from '@/components/payment-sheet';
 import { useToast } from '@/components/toast';
 import { AppRadius } from '@/constants/palette';
 import { PayInputError } from '@/data/payRepository';
-import { mergeDebtsSynced, recordMergedPaymentSynced, recordPaymentSynced, undoMergeSynced, type RecordResult, type SyncedPayChange } from '@/data/payService';
+import { deletePaySynced, mergeDebtsSynced, recordMergedPaymentSynced, recordPaymentSynced, undoMergeSynced, type RecordResult, type SyncedPayChange } from '@/data/payService';
+import { debtTransferHistory, type DebtTransferRecord } from '@/domain/billDebtTransfer';
 import { buildDebtDetail } from '@/domain/debtDetail';
 import { buildDebtPeopleSplit } from '@/domain/debtOverview';
 import { periodFromParams, resolveCategory } from '@/domain/expenses';
@@ -155,6 +156,7 @@ export default function DebtDetailScreen() {
         }
         name={name}
         detail={detail!}
+        transfers={debtTransferHistory(pays, name)}
         busy={busy}
         run={run}
         lists={lists}
@@ -238,6 +240,7 @@ type Run = (task: () => Promise<SyncedPayChange<RecordResult | number>>, done?: 
 function PersonView({
   name,
   detail,
+  transfers,
   busy,
   run,
   lists,
@@ -246,6 +249,8 @@ function PersonView({
 }: {
   name: string;
   detail: ReturnType<typeof buildDebtDetail>;
+  /** Các lần chuyển nợ bill có người này (`debtTransferHistory`). */
+  transfers: readonly DebtTransferRecord[];
   busy: boolean;
   run: Run;
   lists: PersonDebtLists;
@@ -314,6 +319,48 @@ function PersonView({
                     void run(
                       () => undoMergeSynced(record.id),
                       () => 'Đã hoàn tác gộp nợ',
+                    );
+                  }}
+                  style={[styles.undo, { backgroundColor: armed ? colors.danger : colors.surface, borderColor: colors.danger }]}
+                >
+                  <AppText weight="semibold" color={armed ? '#FFFFFF' : colors.danger} style={styles.actionText}>
+                    {armed ? 'Chắc chắn?' : 'Hoàn tác'}
+                  </AppText>
+                </Pressable>
+              </View>
+            );
+          })}
+        </View>
+      )}
+
+      {transfers.length > 0 && (
+        <View style={styles.history}>
+          <SectionHeader title="Lịch sử chuyển nợ bill" subtitle="Hoàn tác bằng cách bấm hai lần" />
+          {transfers.map((record) => {
+            const armed = armedUndo === record.id;
+            return (
+              <View key={record.id} style={[styles.historyRow, { backgroundColor: colors.surface }]}>
+                <View style={styles.flex}>
+                  <AppText weight="semibold" style={styles.rowTitle}>
+                    {record.note}
+                  </AppText>
+                  <AppText color={colors.muted} style={styles.small}>
+                    {formatVnDate(record.date)}
+                  </AppText>
+                </View>
+                <Pressable
+                  accessibilityRole="button"
+                  disabled={busy}
+                  onPress={() => {
+                    if (!armed) {
+                      setArmedUndo(record.id);
+                      setTimeout(() => setArmedUndo((current) => (current === record.id ? null : current)), 3500);
+                      return;
+                    }
+                    setArmedUndo(null);
+                    void run(
+                      () => deletePaySynced([record.payId]),
+                      () => 'Đã hoàn tác chuyển nợ',
                     );
                   }}
                   style={[styles.undo, { backgroundColor: armed ? colors.danger : colors.surface, borderColor: colors.danger }]}

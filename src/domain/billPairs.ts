@@ -8,7 +8,7 @@
  * giống `personBillRows`. Không bù trừ nợ bill với nợ vay (chỉ xét sổ bill).
  */
 
-import { billTransferStatuses } from '@/domain/billPayment';
+import { billTransferStatuses, type TransferPayState } from '@/domain/billPayment';
 import { DEBT_ZERO } from '@/domain/ledger';
 import { isInPeriod } from '@/domain/expenses';
 import type { Bill } from '@/types/bill';
@@ -16,6 +16,7 @@ import type { Period } from '@/types/expense';
 import type { Vnd } from '@/types/money';
 import type { Pay } from '@/types/pay';
 import { roundVnd } from '@/domain/money';
+import { withTransferBills } from '@/domain/transferBills';
 
 export interface BillPair {
   /** Khoá ổn định của cặp (không phụ thuộc chiều), dùng làm khoá chọn / lọc. */
@@ -29,6 +30,8 @@ export interface BillPair {
   remaining: Vnd;
   /** Đã thanh toán một phần (đã có khoản trả được phân bổ nhưng chưa hết). */
   partial: boolean;
+  /** Phần đã chuyển nợ sang người khác (không tính là đã trả). */
+  moved: Vnd;
   /** Mã các bill trong kỳ có khoản chuyển giữa hai người này (phạm vi lọc lịch sử và thanh toán), từ cũ đến mới. */
   billIds: string[];
 }
@@ -50,21 +53,24 @@ interface Acc {
   /** Còn lại có dấu: dương theo chiều low → high. */
   remaining: number;
   paid: number;
+  moved: number;
   billIds: string[];
 }
 
 const byOldest = (a: Bill, b: Bill): number => String(a.date).localeCompare(String(b.date)) || (a.createdAt || 0) - (b.createdAt || 0);
 
 /** Các cặp còn khoản phải thanh toán trong kỳ, nhiều tiền nhất trước. Cặp đã thanh toán xong thì không có. */
-export function buildBillPairs(bills: readonly Bill[], pays: readonly Pay[], period: Period): BillPair[] {
-  return pairsOf(billTransferStatuses(bills, pays), bills.filter((bill) => isInPeriod(bill.date, period)).sort(byOldest));
+export function buildBillPairs(input: readonly Bill[], pays: readonly Pay[], period: Period, includeSettled = false): BillPair[] {
+  const bills = withTransferBills(input, pays);
+  return pairsOf(billTransferStatuses(bills, pays), bills.filter((bill) => isInPeriod(bill.date, period)).sort(byOldest), includeSettled);
 }
 
 /**
  * Như `buildBillPairs` nhưng cho MỘT TẬP bill được chọn (gộp bill), không theo kỳ. Trạng thái thanh toán vẫn tính trên TẤT CẢ bill và khoản trả
  * (đúng quy tắc phân bổ bill cũ trước), rồi chỉ cộng các khoản chuyển của những bill được chọn.
  */
-export function buildBillPairsFor(bills: readonly Bill[], pays: readonly Pay[], ids: readonly string[], includeSettled = false): BillPair[] {
+export function buildBillPairsFor(input: readonly Bill[], pays: readonly Pay[], ids: readonly string[], includeSettled = false): BillPair[] {
+  const bills = withTransferBills(input, pays);
   const picked = new Set(ids);
   return pairsOf(billTransferStatuses(bills, pays), bills.filter((bill) => picked.has(bill.id)).sort(byOldest), includeSettled);
 }
@@ -80,12 +86,13 @@ function pairsOf(statuses: ReturnType<typeof billTransferStatuses>, ordered: rea
       const sign = status.from === low ? 1 : -1;
       let acc = accs.get(key);
       if (!acc) {
-        acc = { low, high, amount: 0, remaining: 0, paid: 0, billIds: [] };
+        acc = { low, high, amount: 0, remaining: 0, paid: 0, moved: 0, billIds: [] };
         accs.set(key, acc);
       }
       acc.amount += sign * status.amount;
       acc.remaining += sign * status.remaining;
       acc.paid += sign * status.paid;
+      acc.moved += sign * status.moved;
       if (!acc.billIds.includes(bill.id)) acc.billIds.push(bill.id);
     }
   }
@@ -97,7 +104,7 @@ function pairsOf(statuses: ReturnType<typeof billTransferStatuses>, ordered: rea
       // Cặp đã trả xong: chỉ hiện khi được hỏi (để gạch ngang ở bill gộp); chiều theo số tiền ban đầu.
       if (includeSettled && Math.abs(gross) >= DEBT_ZERO) {
         const grossLowPays = gross > 0;
-        pairs.push({ key, from: grossLowPays ? acc.low : acc.high, to: grossLowPays ? acc.high : acc.low, amount: Math.abs(gross), remaining: 0, partial: false, billIds: acc.billIds });
+        pairs.push({ key, from: grossLowPays ? acc.low : acc.high, to: grossLowPays ? acc.high : acc.low, amount: Math.abs(gross), remaining: 0, partial: false, moved: Math.abs(roundVnd(acc.moved)), billIds: acc.billIds });
       }
       continue;
     }
@@ -109,6 +116,7 @@ function pairsOf(statuses: ReturnType<typeof billTransferStatuses>, ordered: rea
       amount: Math.abs(gross),
       remaining: Math.abs(net),
       partial: Math.abs(roundVnd(acc.paid)) >= DEBT_ZERO,
+      moved: Math.abs(roundVnd(acc.moved)),
       billIds: acc.billIds,
     });
   }
@@ -127,7 +135,9 @@ export interface BillPairItem {
   amount: Vnd;
   paid: Vnd;
   remaining: Vnd;
-  state: 'paid' | 'unpaid' | 'partial';
+  state: TransferPayState;
+  /** Phần đã chuyển nợ sang người khác (không tính là đã trả). */
+  moved: Vnd;
   /** true: khoản chiều ngược lại (B phải trả A), được trừ bớt vào số còn phải trả của cặp. */
   offset: boolean;
 }
@@ -136,7 +146,8 @@ export interface BillPairItem {
  * Các khoản tạo nên số còn phải trả của một cặp, trích từ chính các bill trong phạm vi của cặp: mỗi khoản "A phải trả B" trong từng bill
  * (kèm trạng thái thanh toán của nó) và, nếu có, các khoản chiều ngược lại đánh dấu `offset` vì được bù trừ. Mới nhất trước. Chỉ ĐỌC dữ liệu.
  */
-export function buildBillPairItems(bills: readonly Bill[], pays: readonly Pay[], pair: Pick<BillPair, 'from' | 'to' | 'billIds'>): BillPairItem[] {
+export function buildBillPairItems(input: readonly Bill[], pays: readonly Pay[], pair: Pick<BillPair, 'from' | 'to' | 'billIds'>): BillPairItem[] {
+  const bills = withTransferBills(input, pays);
   const statuses = billTransferStatuses(bills, pays);
   const items: BillPairItem[] = [];
   for (const id of pair.billIds) {
@@ -146,7 +157,7 @@ export function buildBillPairItems(bills: readonly Bill[], pays: readonly Pay[],
       const forward = transfer.from === pair.from && transfer.to === pair.to;
       const backward = transfer.from === pair.to && transfer.to === pair.from;
       if (!forward && !backward) continue;
-      items.push({ billId: id, title: bill.title, date: bill.date, amount: transfer.amount, paid: transfer.paid, remaining: transfer.remaining, state: transfer.state, offset: backward });
+      items.push({ billId: id, title: bill.title, date: bill.date, amount: transfer.amount, paid: transfer.paid, remaining: transfer.remaining, moved: transfer.moved, state: transfer.state, offset: backward });
     }
   }
   return items.sort((a, b) => (a.date === b.date ? 0 : a.date < b.date ? 1 : -1));

@@ -17,7 +17,7 @@ const B3 = bill('B3', '2025-10-05', 3, [p('Tôi', 0), p('An', 100_000)]);
 describe('billTransferStatuses', () => {
   it('chưa trả gì: mọi khoản chuyển là "chưa thanh toán", đủ số tiền còn thiếu', () => {
     const map = billTransferStatuses([B1], []);
-    expect(map.get('B1')).toEqual([{ from: 'Tôi', to: 'An', amount: 30_000, paid: 0, remaining: 30_000, state: 'unpaid' }]);
+    expect(map.get('B1')).toEqual([{ from: 'Tôi', to: 'An', amount: 30_000, paid: 0, remaining: 30_000, moved: 0, state: 'unpaid' }]);
     expect(billSettled(map.get('B1'))).toBe(false);
   });
 

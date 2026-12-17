@@ -59,7 +59,7 @@ export default function BillPaymentScreen() {
   const items = useMemo(() => allItems.filter((item) => item.remaining > 0), [allItems]);
   const { hidden } = useHiddenPaid();
   const billKey = (billId: string) => `bill:${pair?.key}:${billId}`;
-  const paidItems = allItems.filter((item) => !item.offset && item.state === 'paid' && !hidden.has(billKey(item.billId)));
+  const paidItems = allItems.filter((item) => !item.offset && (item.state === 'paid' || item.state === 'moved') && !hidden.has(billKey(item.billId)));
   // Người kia trả tiền cho mình: thẻ xác nhận có nút "Mã QR nhận tiền" (tài khoản của mình, đúng số tiền đang xác nhận).
   const receiveQr = pair && pair.to === BILL_OWNER_NAME ? { content: `${pair.from} tra no`, banks: settings.banks ?? [] } : undefined;
   const summary = summarizePicked({ pair: pair ?? null, owner: BILL_OWNER_NAME, billItems: items, pickedBills: picked, loanViews: [], pickedLoans: new Set(), loanNet: 0 });

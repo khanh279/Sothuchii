@@ -14,6 +14,7 @@ import { rowStatus } from '@/domain/billForm';
 import { mergeBills } from '@/domain/billMerge';
 import { TRANSFER_STATE_LABEL, type TransferPayState } from '@/domain/billPayment';
 import { buildBillPairsFor } from '@/domain/billPairs';
+import { withTransferIds } from '@/domain/transferBills';
 import { BillPayFlow } from '@/features/bills/BillPayFlow';
 import { TransferAmountText } from '@/features/bills/TransferAmountText';
 import { TransferNames } from '@/features/bills/TransferNames';
@@ -38,7 +39,8 @@ export default function MergedBillScreen() {
 
   const merged = useMemo(() => mergeBills(bills, ids), [bills, ids]);
   // Mọi cặp của các bill đã chọn, gồm cả cặp đã trả xong (hiện gạch ngang); chỉ cặp còn nợ mới thanh toán được.
-  const allPairs = useMemo(() => buildBillPairsFor(bills, pays, ids, true), [bills, pays, ids]);
+  const scopeIds = useMemo(() => withTransferIds(pays, ids), [pays, ids]); // kèm khoản nợ mới của các lần chuyển nợ từ những bill này
+  const allPairs = useMemo(() => buildBillPairsFor(bills, pays, scopeIds, true), [bills, pays, scopeIds]);
   const pairs = useMemo(() => allPairs.filter((pair) => pair.remaining > 0), [allPairs]);
   const canPay = loaded && !error && pairs.length > 0;
 
@@ -118,7 +120,7 @@ export default function MergedBillScreen() {
           ) : (
             allPairs.map((pair, index) => {
               const done = pair.remaining <= 0;
-              const state: TransferPayState = done ? 'paid' : pair.partial ? 'partial' : 'unpaid';
+              const state: TransferPayState = done ? (pair.moved > 0 && !pair.partial ? 'moved' : 'paid') : pair.partial ? 'partial' : 'unpaid';
               return (
                 <View key={pair.key} style={[styles.pairBlock, index > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line }]} accessible accessibilityLabel={`${pair.from} trả ${pair.to} ${formatVnd(pair.amount)}, ${TRANSFER_STATE_LABEL[state]}`}>
                   <View style={styles.pairTop}>
@@ -129,7 +131,12 @@ export default function MergedBillScreen() {
                     <StatusBadge label={TRANSFER_STATE_LABEL[state]} tone={STATE_TONE[state]} />
                     {state === 'partial' && (
                       <AppText color={colors.muted} style={styles.sub}>
-                        {`Đã trả ${formatVnd(pair.amount - pair.remaining)} · Còn thiếu ${formatVnd(pair.remaining)}`}
+                        {`Đã trả ${formatVnd(pair.amount - pair.remaining - pair.moved)} · Còn thiếu ${formatVnd(pair.remaining)}`}
+                      </AppText>
+                    )}
+                    {pair.moved > 0 && (
+                      <AppText color={colors.muted} style={styles.sub}>
+                        {`Đã chuyển nợ ${formatVnd(pair.moved)}`}
                       </AppText>
                     )}
                   </View>
@@ -147,7 +154,7 @@ export default function MergedBillScreen() {
       <Stack.Screen options={{ title: 'Bill gộp', headerShown: false }} />
       <ScreenTitle title="Bill gộp" topInset={insets.top} />
       <KeyboardAwareScrollView contentContainerStyle={[styles.content, { paddingBottom: 24 + insets.bottom + (canPay ? PAY_ACTION_BAR_CLEARANCE : 0) }]}>{body}</KeyboardAwareScrollView>
-      <BillPayFlow billIds={ids} pairs={pairs} scope={`Gộp ${merged.bills.length} bill`} visible={canPay} reload={reload} />
+      <BillPayFlow billIds={scopeIds} pairs={pairs} scope={`Gộp ${merged.bills.length} bill`} visible={canPay} reload={reload} />
     </View>
   );
 }
@@ -170,7 +177,7 @@ function Notice({ text }: { text: string }) {
 }
 
 /** Màu nhãn trạng thái: đã thanh toán xanh lá, chưa thanh toán đỏ, một phần vàng cam (như chi tiết bill). */
-const STATE_TONE: Record<TransferPayState, StatusTone> = { paid: 'get', unpaid: 'owe', partial: 'warn' };
+const STATE_TONE: Record<TransferPayState, StatusTone> = { paid: 'get', unpaid: 'owe', partial: 'warn', moved: 'info' };
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },

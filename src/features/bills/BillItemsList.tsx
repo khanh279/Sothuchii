@@ -9,6 +9,7 @@ import { useColors } from '@/hooks/use-colors';
 import { formatVnDate } from '@/utils/date';
 import { formatVnd } from '@/utils/format';
 import { formatNote } from '@/utils/note';
+import { isTransferBillId, transferGroupOf } from '@/domain/transferBills';
 import { router } from '@/utils/safe-router';
 
 /** Chiều tiền theo góc nhìn của "Tôi": '−' tôi trả đi, '+' tôi nhận về, '' cặp không có tôi (không dấu, màu thường). */
@@ -53,15 +54,16 @@ function ItemRow({ item, sign, first, selection }: { item: BillPairItem; sign: S
   const pickable = isPickableBill(item);
   const toggle = () => selection?.onToggle(item.billId);
   // Khoản đã trả xong (ở ngăn xếp "Đã thanh toán"): mờ, gạch ngang và hiện số tiền gốc thay cho số còn lại 0.
-  const done = !item.offset && item.state === 'paid';
+  const done = !item.offset && (item.state === 'paid' || item.state === 'moved');
   const color = done ? colors.muted : sign === '+' ? colors.success : sign === '−' ? colors.danger : undefined;
   const shownAmount = done ? item.amount : item.remaining;
-  const paidNote = item.offset ? 'Bù trừ' : item.state === 'partial' ? `Đã trả ${formatVnd(item.paid)}` : done ? 'Đã thanh toán' : '';
+  const notes = [item.state === 'partial' ? `Đã trả ${formatVnd(item.paid)}` : item.state === 'paid' && done ? 'Đã thanh toán' : '', item.moved > 0 ? `Đã chuyển nợ ${formatVnd(item.moved)}` : ''].filter(Boolean);
+  const paidNote = item.offset ? 'Bù trừ' : notes.join(' · ');
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`${item.title || 'Không tên'}, ${sign}${formatVnd(item.remaining)}`}
-      onPress={() => (selecting ? (pickable ? toggle() : undefined) : router.push({ pathname: '/chia-bill/chi-tiet', params: { id: item.billId } }))}
+      onPress={() => (selecting ? (pickable ? toggle() : undefined) : isTransferBillId(item.billId) ? router.push({ pathname: '/cong-no/chuyen-no', params: { id: transferGroupOf(item.billId) } }) : router.push({ pathname: '/chia-bill/chi-tiet', params: { id: item.billId } }))}
       style={[styles.item, !first && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line }]}>
       <CheckSlot active={selecting} disabled={!pickable} checked={!!selection?.selected.has(item.billId)} label={item.title || 'Không tên'} onToggle={toggle} />
       <View style={styles.flex}>

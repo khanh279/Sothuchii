@@ -9,6 +9,8 @@ import { loadBills, newBillId } from '@/data/billRepository';
 import { syncBillExpenses } from '@/data/billSync';
 import { PayInputError, appendPays, deletePayGroup, deletePays, loadPays, replacePayGroup, setPayNotes, updatePay, type PayPatch } from '@/data/payRepository';
 import { MERGED_PAY_LABEL } from '@/domain/billAllocation';
+import { debtTransferDrafts, debtTransferOptions, newDebtTransferGroupId, withTransferPartners } from '@/domain/billDebtTransfer';
+import { spokenName } from '@/domain/transferBills';
 import { billPairKey, buildBillPairs, buildBillPairsFor } from '@/domain/billPairs';
 import { checkPairPayment, pairAmountDraft, personBillRows } from '@/domain/billPerson';
 import { debtPaymentMessage, planDebtPayment, type DebtPayOption } from '@/domain/debtPay';
@@ -30,6 +32,7 @@ import type { Ledger, Pay } from '@/types/pay';
 import type { Period } from '@/types/expense';
 import type { Vnd } from '@/types/money';
 import { todayStr } from '@/utils/date';
+import { formatVnd } from '@/utils/format';
 
 export interface SyncedPayChange<T> {
   value: T;
@@ -210,7 +213,29 @@ export async function updatePayGroupSynced(
   return thenSync(await replacePayGroup(ids, replacement));
 }
 
-/** Xoá khoản trả (hoặc cả nhóm hiển thị chung); khoản chi cá nhân liên kết bị dọn trong bước đồng bộ. */
+/** Xoá khoản trả (hoặc cả nhóm hiển thị chung; khoản thuộc một lần chuyển nợ bill thì xoá cả lần đó); khoản chi cá nhân liên kết bị dọn trong bước đồng bộ. */
 export async function deletePaySynced(ids: readonly string[]): Promise<SyncedPayChange<number>> {
-  return thenSync(await deletePays(ids));
+  const pays = await loadPays();
+  return thenSync(await deletePays(withTransferPartners(pays, ids)));
+}
+
+/**
+ * "Chuyển nợ bill" trong một bill / bill gộp (`billIds`): khoản "`via` nợ `creditor`" được chuyển sang `debtor` (đang nợ `via`) với số tiền `amount`. KHÔNG phải thanh toán. Chỉ sổ bill;
+ * hai bản ghi chỉ trừ vào các bill của từng khoản trong phạm vi đó (bill cũ trước).
+ * Số tối đa tính lại từ dữ liệu hiện có ngay lúc ghi (số nhỏ hơn giữa hai khoản còn phải thanh toán); không hợp lệ thì ném `PayInputError` và không ghi gì.
+ * Ghi HAI bản ghi `kind:'dt'` trong MỘT lần lưu, cùng mã nhóm và ghi chú (xem `debtTransferDrafts`, `transferBills`).
+ */
+export async function transferBillDebtSynced(debtor: string, via: string, creditor: string, billIds: readonly string[], amount: Vnd): Promise<SyncedPayChange<RecordResult>> {
+  const [bills, pays] = await Promise.all([loadBills(), loadPays()]);
+  const option = debtTransferOptions(buildBillPairsFor(bills, pays, billIds)).find((item) => item.debtor === debtor && item.via === via && item.creditor === creditor);
+  if (!option) throw new PayInputError('Khoản nợ đã thay đổi, hãy mở lại bảng chuyển nợ.');
+  const check = checkPairPayment(option.max, amount);
+  if (!check.ok) throw new PayInputError(check.message);
+  const drafts = debtTransferDrafts(debtor, via, creditor, check.amount, option);
+  if (!drafts.length) return { value: NOTHING, syncFailed: false };
+  const now = Date.now();
+  const group = newDebtTransferGroupId(now);
+  const created = finalizeNewPays(drafts, { now, today: todayStr(), newId: () => newBillId() }).map((pay) => ({ ...pay, grp: group }));
+  await appendPays(created);
+  return thenSync({ recorded: true, message: `Đã chuyển nợ ${spokenName(via)} → ${spokenName(debtor)} ${formatVnd(check.amount)}` });
 }

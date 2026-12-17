@@ -14,6 +14,7 @@
 import { computeSplit } from '@/domain/bills';
 import { mergeLedger, payClass } from '@/domain/ledger';
 import { roundVnd } from '@/domain/money';
+import { isDebtTransferPay, withTransferBills } from '@/domain/transferBills';
 import type { Bill } from '@/types/bill';
 import type { Vnd } from '@/types/money';
 import type { Pay } from '@/types/pay';
@@ -47,6 +48,8 @@ export interface BillTransferSlot {
   to: string;
   /** Tổng số cần chuyển theo bill. */
   amount: Vnd;
+  /** Phần đã được CHUYỂN NỢ sang người khác (xem `billDebtTransfer`): đã trừ khỏi `left` nhưng KHÔNG tính là đã trả. */
+  moved: Vnd;
   /** Còn lại sau khi đã trừ mọi khoản trả (CHƯA áp ngưỡng `DEBT_ZERO`; nơi dùng tự quyết). */
   left: Vnd;
 }
@@ -58,7 +61,8 @@ export interface BillAllocation {
   byPay: Map<Pay, BillPaymentTake[]>;
 }
 
-export function allocateBillPayments(bills: readonly Bill[], pays: readonly Pay[]): BillAllocation {
+export function allocateBillPayments(input: readonly Bill[], pays: readonly Pay[]): BillAllocation {
+  const bills = withTransferBills(input, pays); // kèm khoản nợ mới của các lần chuyển nợ bill (không trùng nếu đã có)
   type Item = { d: string; c: number; bill?: Bill; pay?: Pay };
   const items: Item[] = [];
   for (const bill of bills) items.push({ d: String(bill.date), c: bill.createdAt || 0, bill });
@@ -79,7 +83,7 @@ export function allocateBillPayments(bills: readonly Bill[], pays: readonly Pay[
       for (const transfer of computeSplit(item.bill.people).transfers) {
         const from = clean(transfer.from);
         const to = clean(transfer.to);
-        const slot: BillTransferSlot = { bill: item.bill, from, to, amount: transfer.amt, left: roundVnd(transfer.amt) };
+        const slot: BillTransferSlot = { bill: item.bill, from, to, amount: transfer.amt, moved: 0, left: roundVnd(transfer.amt) };
         list.push(slot);
         const key = transferPairKey(from, to);
         const queue = queues.get(key) ?? [];
@@ -92,6 +96,7 @@ export function allocateBillPayments(bills: readonly Bill[], pays: readonly Pay[
     const pay = item.pay!;
     let amount = +pay.amt || 0;
     const takes: BillPaymentTake[] = [];
+    const moving = isDebtTransferPay(pay); // chuyển nợ: khoản nợ gốc giảm đi, không phải đã trả
     // Khoản trả nhắm bill cụ thể chỉ trừ vào khoản chuyển của các bill đó (hàng đợi đã theo thứ tự bill cũ → mới).
     const target = targetBills(pay);
     for (const slot of (queues.get(transferPairKey(clean(pay.from), clean(pay.to))) ?? []).filter((item) => !target || target.has(item.bill.id))) {
@@ -99,6 +104,7 @@ export function allocateBillPayments(bills: readonly Bill[], pays: readonly Pay[
       const take = Math.min(slot.left, amount);
       if (take > 0) takes.push({ slot, amount: take });
       slot.left = roundVnd(slot.left - take);
+      if (moving) slot.moved = roundVnd(slot.moved + take);
       amount = roundVnd(amount - take);
     }
     if (takes.length) byPay.set(pay, takes);
