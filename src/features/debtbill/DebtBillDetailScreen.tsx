@@ -1,112 +1,31 @@
 import { Stack } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppText } from '@/components/app-text';
-import { CardHead, ChipRow, EmptyState, ScreenTitle, TitleAction } from '@/components/design';
+import { CardHead, EmptyState, ScreenTitle, TitleAction } from '@/components/design';
 import { LockableScrollView } from '@/components/lockable-scroll-view';
 import { SelectableCard } from '@/components/selectable-card';
 import { SvgIcon } from '@/components/svg-icon';
 import { PageLayout } from '@/constants/layout';
 import { AppRadius } from '@/constants/palette';
-import { BILL_OWNER_NAME } from '@/domain/bills';
-import { buildBillPairs } from '@/domain/billPairs';
 import { buildDebtPeopleSplit, type DebtPersonSplit } from '@/domain/debtOverview';
 import { isNearZero } from '@/domain/ledger';
 import { useDebtData } from '@/features/debts/hooks';
 import { useColors } from '@/hooks/use-colors';
-import type { Period } from '@/types/expense';
 import { formatVnd } from '@/utils/format';
 import { router } from '@/utils/safe-router';
 
 /**
- * Trang "Chi tiết nợ & bill" (mở từ nút ở thẻ "Các khoản nợ & bill" của tab Nợ & bill): nợ THEO NGƯỜI, toàn thời gian, trong MỘT thẻ như các trang lịch sử khác — tiêu đề thẻ theo tên thẻ lọc đang chọn
- * (Tất cả / Nợ vay / Nợ bill), thẻ lọc ngay dưới, rồi hai phần "Nợ tôi" (người khác phải trả tôi) và "Tôi nợ" (tôi phải trả), mỗi người một dòng.
- * Chạm một dòng mở trang tương ứng: thẻ "Tất cả" gom theo người, chạm cả khung mở chi tiết toàn bộ khoản nợ với người ấy; thẻ "Nợ vay" mở công nợ vay, thẻ "Nợ bill" mở trang thanh toán bill của người ấy.
- * Không có logic tính nợ riêng: dùng \`buildDebtPeopleSplit\` và \`buildBillPairs\`.
+ * Trang "Chi tiết nợ & bill" (mở từ nút ở thẻ "Các khoản nợ & bill" của tab Nợ & bill): nợ THEO NGƯỜI, toàn thời gian, trong MỘT thẻ — ba phần "Nợ tôi" (người khác phải trả tôi),
+ * "Tôi nợ" (tôi phải trả) và "Bù nhau". Mỗi người một khung hiện đủ nợ vay và nợ bill (không có thẻ lọc); chạm khung mở chi tiết toàn bộ khoản nợ với người ấy.
+ * Không có logic tính nợ riêng: dùng `buildDebtPeopleSplit`.
  */
-const ALL_TIME: Period = { mode: 'all' };
-
 type Book = 'loan' | 'bill';
-type Filter = 'all' | Book;
-
-/** Thẻ lọc; tên thẻ cũng là tiêu đề của thẻ. */
-const FILTERS: { value: Filter; label: string }[] = [
-  { value: 'all', label: 'Tất cả' },
-  { value: 'loan', label: 'Nợ vay' },
-  { value: 'bill', label: 'Nợ bill' },
-];
 const BOOK_LABEL: Record<Book, string> = { loan: 'Nợ vay', bill: 'Nợ bill' };
 
-/** Một dòng: một người ở một sổ (số dương; chiều do phần "Nợ tôi" / "Tôi nợ" quyết định). */
-interface DebtLine {
-  name: string;
-  book: Book;
-  amount: number;
-}
-
-/** Các dòng của chiều `dir` (+1 họ nợ tôi, −1 tôi nợ họ) ở những sổ nằm trong bộ lọc, lớn nhất trước. */
-function linesOf(people: readonly DebtPersonSplit[], filter: Filter, dir: 1 | -1): DebtLine[] {
-  const lines: DebtLine[] = [];
-  for (const person of people) {
-    for (const book of ['loan', 'bill'] as const) {
-      if (filter !== 'all' && filter !== book) continue;
-      if (isNearZero(person[book]) || Math.sign(person[book]) !== dir) continue;
-      lines.push({ name: person.name, book, amount: Math.abs(person[book]) });
-    }
-  }
-  return lines.sort((a, b) => b.amount - a.amount || a.name.localeCompare(b.name) || a.book.localeCompare(b.book));
-}
-
-/** Một phần của thẻ ("Nợ tôi" / "Tôi nợ"): nhãn + tổng có dấu, rồi các dòng; không có dòng nào thì không hiện. Thẻ "Tất cả" ghi thêm loại nợ dưới tên. */
-function Section({ title, tone, lines, showBook, onOpen }: { title: string; tone: 'get' | 'owe'; lines: readonly DebtLine[]; showBook: boolean; onOpen: (line: DebtLine) => void }) {
-  const colors = useColors();
-  if (lines.length === 0) return null;
-  const sign = tone === 'get' ? '+' : '−';
-  const color = tone === 'get' ? colors.success : colors.danger;
-  const total = lines.reduce((sum, line) => sum + line.amount, 0);
-  return (
-    <View style={styles.section}>
-      <View style={styles.sectionHead}>
-        <AppText weight="semibold" color={colors.muted} style={styles.sectionTitle}>
-          {title}
-        </AppText>
-        <AppText weight="semibold" color={color} style={styles.sectionTotal}>
-          {sign}
-          {formatVnd(total)}
-        </AppText>
-      </View>
-      {lines.map((line) => (
-        <SelectableCard
-          key={`${line.book}:${line.name}`}
-          selected={false}
-          onPress={() => onOpen(line)}
-          accessibilityLabel={`${BOOK_LABEL[line.book]} với ${line.name}, ${tone === 'get' ? 'nợ tôi' : 'tôi nợ'} ${formatVnd(line.amount)}`}>
-          <View style={styles.row}>
-            <View style={styles.flex}>
-              <AppText weight="semibold" style={styles.rowName} numberOfLines={1}>
-                {line.name}
-              </AppText>
-              {showBook && (
-                <AppText color={colors.muted} style={styles.rowNote} numberOfLines={1}>
-                  {BOOK_LABEL[line.book]}
-                </AppText>
-              )}
-            </View>
-            <AppText weight="bold" color={color} style={styles.amount}>
-              {sign}
-              {formatVnd(line.amount)}
-            </AppText>
-            <SvgIcon name="chevronRight" size={14} color={colors.muted} strokeWidth={1.5} />
-          </View>
-        </SelectableCard>
-      ))}
-    </View>
-  );
-}
-
-/** Nhóm theo người ở thẻ "Tất cả": tên + tổng nợ (nợ vay + nợ bill) ở đầu, bên dưới từng loại nợ còn khác 0 với số có dấu. Chạm CẢ KHUNG mở chi tiết toàn bộ khoản nợ với người đó (không chạm riêng từng khoản). */
+/** Nhóm theo người: tên + tổng nợ (nợ vay + nợ bill) ở đầu, bên dưới từng loại nợ còn khác 0 với số có dấu. Chạm CẢ KHUNG mở chi tiết toàn bộ khoản nợ với người đó (không chạm riêng từng khoản). */
 function PersonBlock({ person, onOpen }: { person: DebtPersonSplit; onOpen: (name: string) => void }) {
   const colors = useColors();
   const tint = (value: number) => (value > 0 ? colors.success : colors.danger);
@@ -138,7 +57,7 @@ function PersonBlock({ person, onOpen }: { person: DebtPersonSplit; onOpen: (nam
   );
 }
 
-/** Phần của thẻ "Tất cả": nhóm theo người, chia "Nợ tôi" / "Tôi nợ" / "Bù nhau" theo tổng nợ của từng người. */
+/** Một phần của thẻ: nhóm theo người, chia "Nợ tôi" / "Tôi nợ" / "Bù nhau" theo tổng nợ của từng người. */
 function PeopleSection({ title, people, tone, onOpen }: { title: string; people: readonly DebtPersonSplit[]; tone: 'get' | 'owe' | 'mid'; onOpen: (name: string) => void }) {
   const colors = useColors();
   if (people.length === 0) return null;
@@ -167,27 +86,20 @@ export default function DebtBillDetailScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const { bills, pays, loaded, error } = useDebtData();
-  const [filter, setFilter] = useState<Filter>('all');
-
-  const people = useMemo(() => buildDebtPeopleSplit(bills, pays), [bills, pays]);
-  // Thẻ "Tất cả" gom theo người nên giữ cả người hai sổ bù nhau về 0 (vẫn có từng khoản để xem).
+  // Giữ cả người hai sổ bù nhau về 0 (vẫn có từng khoản để xem).
   const everyone = useMemo(() => buildDebtPeopleSplit(bills, pays, true), [bills, pays]);
-  const pairs = useMemo(() => buildBillPairs(bills, pays, ALL_TIME), [bills, pays]);
-  const owed = linesOf(people, filter, 1);
-  const owe = linesOf(people, filter, -1);
-  const grouped = filter === 'all';
-  const peopleCount = grouped ? everyone.length : new Set([...owed, ...owe].map((line) => line.name)).size;
-  const sum = (lines: readonly DebtLine[]) => lines.reduce((total, line) => total + line.amount, 0);
+  const totalOf = (tone: 'get' | 'owe') =>
+    ['loan', 'bill'].reduce(
+      (sum, book) =>
+        sum +
+        everyone.reduce((part, person) => {
+          const value = person[book as Book];
+          return part + (!isNearZero(value) && Math.sign(value) === (tone === 'get' ? 1 : -1) ? Math.abs(value) : 0);
+        }, 0),
+      0,
+    );
 
-  /** Mở trang của đúng khoản nợ: nợ vay → công nợ vay với người đó; nợ bill → trang thanh toán bill của cặp (Tôi, người đó); thiếu cặp thì mở chi tiết nợ với người đó. */
-  const open = (line: DebtLine) => {
-    if (line.book === 'loan') return router.push({ pathname: '/cong-no/vay', params: { name: line.name } });
-    const pair = pairs.find((item) => (item.from === BILL_OWNER_NAME && item.to === line.name) || (item.to === BILL_OWNER_NAME && item.from === line.name));
-    if (pair) return router.push({ pathname: '/chia-bill/thanh-toan', params: { pair: pair.key } });
-    return router.push({ pathname: '/cong-no/chi-tiet', params: { name: line.name, mode: 'all' } });
-  };
-
-  /** Thẻ "Tất cả": mở chi tiết toàn bộ khoản nợ với người đó (cả nợ vay và nợ bill). */
+  /** Mở chi tiết toàn bộ khoản nợ với người đó (cả nợ vay và nợ bill). */
   const openPerson = (name: string) => router.push({ pathname: '/cong-no/chi-tiet', params: { name, mode: 'all' } });
 
   return (
@@ -207,39 +119,27 @@ export default function DebtBillDetailScreen() {
           <View style={[styles.card, { backgroundColor: colors.surface }]}>
             <View style={styles.head}>
               <CardHead
-                title={FILTERS.find((option) => option.value === filter)?.label ?? 'Tất cả'}
-                rightTop={`${peopleCount} người`}
+                title="Tất cả"
+                rightTop={`${everyone.length} người`}
                 rightBottom={
                   <View style={styles.totals}>
                     <AppText color={colors.success} style={styles.total} numberOfLines={1} adjustsFontSizeToFit>
-                      +{formatVnd(sum(owed))}
+                      +{formatVnd(totalOf('get'))}
                     </AppText>
                     <AppText color={colors.danger} style={styles.total} numberOfLines={1} adjustsFontSizeToFit>
-                      −{formatVnd(sum(owe))}
+                      −{formatVnd(totalOf('owe'))}
                     </AppText>
                   </View>
                 }
               />
             </View>
-            <View style={styles.chips}>
-              <ChipRow options={FILTERS} value={filter} onChange={setFilter} />
-            </View>
-            {(grouped ? everyone.length : owed.length + owe.length) === 0 ? (
+            {everyone.length === 0 ? (
               <EmptyState text="Không có khoản nợ nào" icon="check" />
             ) : (
               <View style={styles.body}>
-                {grouped ? (
-                  <>
-                    <PeopleSection title="Nợ tôi" tone="get" people={everyone.filter((person) => person.tone === 'get')} onOpen={openPerson} />
-                    <PeopleSection title="Tôi nợ" tone="owe" people={everyone.filter((person) => person.tone === 'owe')} onOpen={openPerson} />
-                    <PeopleSection title="Bù nhau" tone="mid" people={everyone.filter((person) => person.tone === 'mid')} onOpen={openPerson} />
-                  </>
-                ) : (
-                  <>
-                    <Section title="Nợ tôi" tone="get" lines={owed} showBook={false} onOpen={open} />
-                    <Section title="Tôi nợ" tone="owe" lines={owe} showBook={false} onOpen={open} />
-                  </>
-                )}
+                <PeopleSection title="Nợ tôi" tone="get" people={everyone.filter((person) => person.tone === 'get')} onOpen={openPerson} />
+                <PeopleSection title="Tôi nợ" tone="owe" people={everyone.filter((person) => person.tone === 'owe')} onOpen={openPerson} />
+                <PeopleSection title="Bù nhau" tone="mid" people={everyone.filter((person) => person.tone === 'mid')} onOpen={openPerson} />
               </View>
             )}
           </View>
@@ -259,13 +159,11 @@ const styles = StyleSheet.create({
   head: { paddingHorizontal: 16, paddingTop: 16, paddingBottom: 10 },
   totals: { alignItems: 'flex-end' },
   total: { fontSize: 11, lineHeight: 15, textAlign: 'right' },
-  chips: { paddingBottom: 4 },
   body: { paddingHorizontal: 12, paddingBottom: 12, gap: 12 },
   section: { gap: 6 },
   sectionHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingHorizontal: 2 },
   sectionTitle: { fontSize: 13, lineHeight: 18 },
   sectionTotal: { fontSize: 13, lineHeight: 18 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   blockHead: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingBottom: 8 },
   subRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 8, borderTopWidth: StyleSheet.hairlineWidth },
   subAmount: { fontSize: 15, lineHeight: 21 },
