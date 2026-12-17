@@ -56,7 +56,7 @@ export default function OverviewScreen() {
   return (
     <View style={[styles.screen, { backgroundColor: colors.bg }]}>
       {/* Phần tử đầu tiên là tiêu đề (kèm nút bánh răng Cài đặt ở góc phải) và được ghim lại khi cuộn (sticky). */}
-      <ScrollView ref={scrollRef} {...scrollProps} stickyHeaderIndices={[0]} contentContainerStyle={{ paddingBottom: PageLayout.bottomClearance + insets.bottom }}>
+      <ScrollView overScrollMode="never" ref={scrollRef} {...scrollProps} stickyHeaderIndices={[0]} contentContainerStyle={{ paddingBottom: PageLayout.bottomClearance + insets.bottom }}>
         <View style={{ backgroundColor: colors.bg }}>
           <ScreenTitle title="Tổng quan" topInset={insets.top} right={<SettingsMenuButton />} />
         </View>

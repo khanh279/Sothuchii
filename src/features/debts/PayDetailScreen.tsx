@@ -48,7 +48,7 @@ export default function PayDetailScreen() {
     if (row.note) rows.push({ label: 'Ghi chú', value: row.note });
     if (row.group) rows.push({ label: 'Gồm', value: `${row.ids.length} khoản trả` });
     body = (
-      <ScrollView contentContainerStyle={[styles.content, { paddingBottom: 24 + insets.bottom }]}>
+      <ScrollView overScrollMode="never" contentContainerStyle={[styles.content, { paddingBottom: 24 + insets.bottom }]}>
         <DetailHero amount={formatVnd(row.amt)} />
         <Panel>
           {rows.map((item, index) => (

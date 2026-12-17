@@ -52,7 +52,7 @@ export default function ExpenseDetailScreen() {
     const category = resolveCategory(settings, expense.c);
     const notice = linkedExpenseNotice(expense);
     body = (
-      <ScrollView contentContainerStyle={[styles.content, { paddingBottom: 24 + insets.bottom }]}>
+      <ScrollView overScrollMode="never" contentContainerStyle={[styles.content, { paddingBottom: 24 + insets.bottom }]}>
         <View style={[styles.hero, { backgroundColor: colors.heroBg }]}>
           <AppText weight="medium" color={colors.heroSoft} style={styles.heroLabel}>
             Số tiền

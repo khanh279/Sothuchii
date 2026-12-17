@@ -49,7 +49,7 @@ export default function DebtTimelineScreen() {
   else if (!loaded) body = <ActivityIndicator style={styles.loading} color={colors.primary} />;
   else {
     body = (
-      <ScrollView contentContainerStyle={[styles.content, { paddingBottom: 24 + insets.bottom }]}>
+      <ScrollView overScrollMode="never" contentContainerStyle={[styles.content, { paddingBottom: 24 + insets.bottom }]}>
         <View style={[styles.total, { backgroundColor: colors.surface }]}>
           <AppText color={colors.muted} style={styles.sub}>
             {balance > 0 ? `${name} nợ tôi` : balance < 0 ? `Tôi nợ ${name}` : 'Không còn nợ'}

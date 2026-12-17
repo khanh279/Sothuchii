@@ -66,7 +66,7 @@ export default function PersonBillsScreen() {
     body = <ActivityIndicator style={styles.loading} color={colors.primary} />;
   } else {
     body = (
-      <ScrollView contentContainerStyle={[styles.content, { paddingBottom: 24 + insets.bottom }]} keyboardShouldPersistTaps="handled">
+      <ScrollView overScrollMode="never" contentContainerStyle={[styles.content, { paddingBottom: 24 + insets.bottom }]} keyboardShouldPersistTaps="handled">
         <View style={[styles.hero, { backgroundColor: colors.heroBg }]}>
           <AppText weight="medium" color={colors.heroSoft} style={styles.heroLabel}>
             {periodTitle(period)} · Còn phải thanh toán

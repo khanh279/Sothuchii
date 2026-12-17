@@ -173,7 +173,7 @@ function Body({ name, loans, bills, total, banks }: Props) {
           Chưa lưu tài khoản nhận tiền nên ảnh chưa có mã QR. Thêm tài khoản ở Thiết lập.
         </AppText>
       )}
-      <ScrollView style={styles.preview} contentContainerStyle={styles.previewContent}>
+      <ScrollView overScrollMode="never" style={styles.preview} contentContainerStyle={styles.previewContent}>
         <View ref={shot} collapsable={false} style={styles.shot}>
           <DebtImageCard name={name} loans={loans} bills={bills} total={total} bank={bank} />
         </View>

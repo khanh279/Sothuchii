@@ -41,7 +41,7 @@ export const LockableScrollView = forwardRef<ScrollViewInstance, ScrollViewProps
   }
 
   return (
-    <ScrollView
+    <ScrollView overScrollMode="never"
       ref={ref}
       scrollEnabled={scrollEnabled && !locked}
       scrollEventThrottle={scrollEventThrottle}

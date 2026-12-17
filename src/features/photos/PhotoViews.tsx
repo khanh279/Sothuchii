@@ -93,7 +93,7 @@ function Viewer({ ids, start, onClose }: { ids: readonly string[]; start: number
   return (
     <Modal transparent animationType="fade" visible statusBarTranslucent onRequestClose={onClose}>
       <View style={styles.viewer}>
-        <ScrollView
+        <ScrollView overScrollMode="never"
           ref={scroller}
           horizontal
           pagingEnabled

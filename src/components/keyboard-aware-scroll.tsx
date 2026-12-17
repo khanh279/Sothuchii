@@ -91,7 +91,7 @@ export function KeyboardAwareScrollView({ ref: externalRef, onLayout, onScroll, 
   }, []);
 
   return (
-    <ScrollView
+    <ScrollView overScrollMode="never"
       ref={(node) => {
         scrollRef.current = node;
         if (typeof externalRef === 'function') externalRef(node);

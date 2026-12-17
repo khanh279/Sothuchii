@@ -64,7 +64,7 @@ export default function TransferDetailScreen() {
     ];
     if (sources) rows.push({ label: 'Bill gốc', value: sources });
     body = (
-      <ScrollView contentContainerStyle={[styles.content, { paddingBottom: 24 + insets.bottom }]}>
+      <ScrollView overScrollMode="never" contentContainerStyle={[styles.content, { paddingBottom: 24 + insets.bottom }]}>
         <DetailHero amount={formatVnd(record.amount)} />
         <Panel>
           {rows.map((item, index) => (

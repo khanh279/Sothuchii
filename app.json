@@ -11,7 +11,10 @@
       "icon": "./assets/images/icon.png",
       "infoPlist": {
         "CFBundleAllowMixedLocalizations": true,
-        "CFBundleLocalizations": ["vi", "en"]
+        "CFBundleLocalizations": [
+          "vi",
+          "en"
+        ]
       }
     },
     "android": {
@@ -19,7 +22,15 @@
         "backgroundColor": "#1A5CF0",
         "foregroundImage": "./assets/images/android-icon-foreground.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "permissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.READ_MEDIA_VISUAL_USER_SELECTED",
+        "android.permission.READ_MEDIA_IMAGES"
+      ],
+      "package": "com.khanhbua279.SoThuChiMobile"
     },
     "web": {
       "output": "static",
@@ -54,13 +65,25 @@
         {
           "savePhotosPermission": "Cho phép Sổ Thu Chi lưu ảnh bill vào thư viện ảnh của bạn.",
           "photosPermission": "Cho phép Sổ Thu Chi lưu ảnh bill vào thư viện ảnh của bạn.",
-          "granularPermissions": ["photo"]
+          "granularPermissions": [
+            "photo"
+          ]
         }
       ]
     ],
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
+    },
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "47c95c2e-40f7-451d-9930-e3078de5438e"
+      }
     }
   }
 }
