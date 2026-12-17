@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { KeyboardAwareScrollView } from '@/components/keyboard-aware-scroll';
 import { AppText } from '@/components/app-text';
-import { PrimaryButton, ScreenTitle, SectionHeader } from '@/components/design';
+import { PrimaryButton, ScreenTitle, SecondaryButton, SectionHeader } from '@/components/design';
 import { SvgIcon } from '@/components/svg-icon';
 import { DebtImageSheet } from '@/features/debts/DebtImageSheet';
 import { PersonPaidCard } from '@/features/debts/PaidStack';
@@ -33,6 +33,7 @@ import { BILL_OWNER_NAME } from '@/domain/bills';
 import { useColors } from '@/hooks/use-colors';
 import { formatVnDate, todayStr } from '@/utils/date';
 import { formatVnd } from '@/utils/format';
+import { router } from '@/utils/safe-router';
 
 /**
  * Chi tiết nợ với MỘT người (tham số route `name`; mở khi chạm một khoản ở tab Công nợ): hai ngăn Nợ vay / Nợ bill, gộp nợ, lịch sử gộp và hoàn tác, và nút Thanh toán
@@ -342,6 +343,8 @@ function PersonView({
       )}
 
       {!selection && <PersonPaidCard lists={lists} />}
+
+      {!selection && <SecondaryButton label="Diễn biến nợ" onPress={() => router.push({ pathname: '/cong-no/dien-bien', params: { name } })} />}
 
       {detail.history.length > 0 && (
         <View style={styles.history}>

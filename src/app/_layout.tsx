@@ -89,6 +89,7 @@ export default function RootLayout() {
             <Stack.Screen name="cong-no/sua" />
             <Stack.Screen name="cong-no/chi-tiet" />
             <Stack.Screen name="cong-no/chuyen-no" />
+            <Stack.Screen name="cong-no/dien-bien" />
             <Stack.Screen name="cong-no/vay" />
             <Stack.Screen name="cong-no/giao-dich" />
             <Stack.Screen name="cong-no/no-bill" />
