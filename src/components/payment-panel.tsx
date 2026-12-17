@@ -11,8 +11,9 @@ import { PaymentSummary, usePaymentSheet } from '@/components/payment-sheet';
 import { ReceiveQrInline, type ReceiveQr } from '@/components/receive-qr-sheet';
 import { SheetFrame, SheetHeader, useSheetClose } from '@/components/sheet-frame';
 import { AppFonts } from '@/constants/fonts';
+import { allocateInOrder } from '@/domain/allocateInOrder';
 import { PayInputError } from '@/data/payRepository';
-import { splitLargestFirst, type PayPart } from '@/domain/splitPayment';
+import type { PayPart } from '@/domain/pickedPayment';
 import { useColors } from '@/hooks/use-colors';
 import { formatVnd } from '@/utils/format';
 import { roundVnd } from '@/domain/money';
@@ -52,11 +53,13 @@ interface Props {
   /** Các lựa chọn thanh toán; bỏ trống = Toàn bộ (trả đúng `remaining`) và Một phần. Chỉ lấy lựa chọn có `amount` đầu tiên làm "toàn bộ" và lựa chọn không có `amount` đầu tiên làm "một phần". */
   choices?: readonly PayChoice[];
   /**
-   * Có (kèm `onPayParts`) thì "Thanh toán một phần" là danh sách TÍCH CHỌN khoản rồi nhập số (không quá tổng đã tích); số tiền trả khoản lớn nhất trước (`splitLargestFirst`).
+   * Có (kèm `onPayParts`) thì "Thanh toán một phần" là danh sách chọn MỘT khoản rồi nhập số (không quá số còn lại của khoản đó).
    */
   items?: readonly PayItem[];
-  /** Ghi các phần đã chia theo khoản (`key` của `items`, lớn trước). */
+  /** Ghi phần trả cho khoản đã chọn (`key` của `items`). */
   onPayParts?: (parts: PayPart[]) => Promise<void>;
+  /** Có thì cách "Chọn 1 khoản" của "Thanh toán một phần" đóng tờ rồi để TRANG tích chọn khoản ngay trên danh sách, sau đó nhập số ở `PartialAmountSheet`. */
+  onPickPartial?: () => void;
   /** Người trả / người nhận, hiện trong các thẻ xác nhận (ví dụ "Tôi trả An"). */
   payer: string;
   receiver: string;
@@ -78,7 +81,7 @@ interface Props {
   onFailure: (error: unknown) => void;
 }
 
-type Step = { kind: 'confirm'; amount: number; id: string } | { kind: 'partial' };
+type Step = { kind: 'confirm'; amount: number; id: string } | { kind: 'partial' } | { kind: 'choose' } | { kind: 'amount' } | { kind: 'allocate'; amount: number };
 
 /**
  * Bảng thanh toán dùng chung (bill, công nợ, quỹ). Các nút: **Thanh toán toàn bộ** (nền navy), **Chọn các khoản thanh toán** (viền navy, chỉ khi có `onSelectItems`) và **Thanh toán một phần** (viền navy).
@@ -90,7 +93,7 @@ type Step = { kind: 'confirm'; amount: number; id: string } | { kind: 'partial' 
  * Việc ghi giao dịch và cách phân bổ do `onPay` của từng nghiệp vụ quyết định. Chống ghi trùng: khi đang ghi thì bỏ qua mọi lần bấm xác nhận thêm
  * (khoá bằng ref nên không phụ thuộc lần render). Ghi xong thì `onDone` (nơi dùng gỡ mọi tờ ngay).
  */
-export function PaymentPanel({ remaining, choices, payer, receiver, note, warning, onSelectItems, items, onPayParts, receiveQr, onPay, onDone, onFailure }: Props) {
+export function PaymentPanel({ remaining, choices, payer, receiver, note, warning, onSelectItems, onPickPartial, items, onPayParts, receiveQr, onPay, onDone, onFailure }: Props) {
   const colors = useColors();
   const sheet = usePaymentSheet();
   const [step, setStep] = useState<Step | null>(null);
@@ -144,7 +147,7 @@ export function PaymentPanel({ remaining, choices, payer, receiver, note, warnin
     void run(check.amount, partial.id);
   }
 
-  /** Thanh toán một phần theo khoản đã tích: số nhập không quá tổng đã tích (và không quá số còn phải trả), chia cho khoản lớn trước. */
+  /** Thanh toán một phần cho khoản đã chọn: số nhập không quá số còn lại của khoản đó (và không quá số còn phải trả). */
   function submitPicked(picked: readonly PayItem[], typed: number) {
     if (!partial) return;
     if (picked.length === 0) {
@@ -159,7 +162,7 @@ export function PaymentPanel({ remaining, choices, payer, receiver, note, warnin
     }
     setProblem('');
     Keyboard.dismiss();
-    void run(check.amount, partial.id, splitLargestFirst(picked, check.amount));
+    void run(check.amount, partial.id, [{ key: picked[0].key, amount: check.amount }]);
   }
 
   /** Chọn một nút: trong tờ nổi thì tờ đáy trượt xuống (nền đứng yên) rồi mới mở tờ bước; ngoài tờ nổi mở thẳng tờ bước. */
@@ -176,7 +179,7 @@ export function PaymentPanel({ remaining, choices, payer, receiver, note, warnin
     }, true);
   }
 
-  const buttons = <Choices full={full} partial={partial} busy={busy} onPick={pick} onSelect={onSelectItems} onFull={(amount, id) => ({ kind: 'confirm', amount, id })} />;
+  const buttons = <Choices full={full} partial={partial} busy={busy} onPick={pick} onSelect={onSelectItems} hasItems={!!items?.length && !!onPayParts} onFull={(amount, id) => ({ kind: 'confirm', amount, id })} />;
   const message = `${payer} trả ${receiver}`;
 
   let stepSheet = null;
@@ -200,6 +203,50 @@ export function PaymentPanel({ remaining, choices, payer, receiver, note, warnin
         )}
       </StepCard>
     );
+  } else if (step?.kind === 'choose') {
+    stepSheet = (
+      <ChooseStep
+        message={message}
+        onAmount={() => setStep({ kind: 'amount' })}
+        onItem={(hide) => {
+          if (!onPickPartial) {
+            setStep({ kind: 'partial' });
+            return;
+          }
+          // Trang có sẵn danh sách: đóng cả luồng thanh toán rồi tích chọn ngay trên trang.
+          hide(() => {
+            setStep(null);
+            sheet?.onClose();
+            onPickPartial();
+          });
+        }}
+      />
+    );
+  } else if (step?.kind === 'amount' && partial && items) {
+    const sum = items.reduce((total, item) => total + item.amount, 0);
+    const max = partialMax === null ? sum : Math.min(sum, partialMax);
+    stepSheet = (
+      <PartialStep
+        key="amount"
+        message={message}
+        placeholder={`Tối đa ${formatVnd(max)}`}
+        problem={problem}
+        busy={busy}
+        onEdit={() => setProblem('')}
+        onSubmit={(typed) => {
+          const check = checkAmount(max, typed);
+          if (!check.ok) {
+            setProblem(check.message);
+            return;
+          }
+          setProblem('');
+          Keyboard.dismiss();
+          setStep({ kind: 'allocate', amount: check.amount });
+        }}
+      />
+    );
+  } else if (step?.kind === 'allocate' && partial && items) {
+    stepSheet = <AllocateStep message={message} items={items} amount={step.amount} problem={problem} busy={busy} receiveQr={receiveQr} onEdit={() => setProblem('')} onProblem={setProblem} onSubmit={(parts) => void run(step.amount, partial.id, parts)} />;
   } else if (step?.kind === 'partial' && partial && items && items.length > 0 && onPayParts) {
     stepSheet = <PickStep message={message} items={items} problem={problem} busy={busy} receiveQr={receiveQr} onEdit={() => setProblem('')} onSubmit={submitPicked} />;
   } else if (step?.kind === 'partial' && partial) {
@@ -261,6 +308,41 @@ export function PaymentConfirmSheet({ message, amountText, amount, note, receive
   );
 }
 
+/**
+ * Thẻ nhập số của "Thanh toán một phần" khi trang tự tích chọn khoản: số không quá `max` (tổng các khoản đã tích). Xác nhận thì `onSubmit`; lỗi số tiền hiện ngay trong thẻ.
+ */
+export function PartialAmountSheet({ message, max, receiveQr, onSubmit, onCancel, onFailure }: { message: string; max: number; receiveQr?: ReceiveQr; onSubmit: (amount: number) => Promise<void>; onCancel: () => void; onFailure: (error: unknown) => void }) {
+  const [problem, setProblem] = useState('');
+  const [busy, setBusy] = useState(false);
+  const inFlight = useRef(false);
+  async function submit(typed: number) {
+    if (inFlight.current) return;
+    const check = checkAmount(max, typed);
+    if (!check.ok) {
+      setProblem(check.message);
+      return;
+    }
+    setProblem('');
+    Keyboard.dismiss();
+    inFlight.current = true;
+    setBusy(true);
+    try {
+      await onSubmit(check.amount);
+    } catch (e) {
+      if (e instanceof PayInputError) setProblem(e.message);
+      else onFailure(e);
+    } finally {
+      inFlight.current = false;
+      setBusy(false);
+    }
+  }
+  return (
+    <SheetFrame placement="center" onClose={onCancel}>
+      <PartialStep message={message} placeholder={`Tối đa ${formatVnd(max)}`} problem={problem} busy={busy} receiveQr={receiveQr} onEdit={() => setProblem('')} onSubmit={(typed) => void submit(typed)} />
+    </SheetFrame>
+  );
+}
+
 /** Hai nút chọn cách thanh toán; chạm một nút thì báo `onPick` kèm hàm đóng tờ chứa nút (để chạy hiệu ứng trượt xuống). */
 function Choices({
   full,
@@ -268,6 +350,7 @@ function Choices({
   busy,
   onPick,
   onSelect,
+  hasItems,
   onFull,
 }: {
   full: PayChoice | null;
@@ -275,6 +358,8 @@ function Choices({
   busy: boolean;
   onPick: (step: Step, hide: (after?: () => void, keepScrim?: boolean) => void) => void;
   onSelect?: () => void;
+  /** Có danh sách khoản: "Một phần" hỏi tiếp cách trả (nhập số tiền hoặc chọn 1 khoản). */
+  hasItems: boolean;
   onFull: (amount: number, id: string) => Step;
 }) {
   const colors = useColors();
@@ -317,7 +402,7 @@ function Choices({
           accessibilityRole="button"
           accessibilityLabel={partial.label}
           disabled={busy}
-          onPress={() => onPick({ kind: 'partial' }, hide)}
+          onPress={() => onPick({ kind: hasItems ? 'choose' : 'partial' }, hide)}
           style={({ pressed }) => [styles.button, styles.partialButton, { borderColor: colors.primary, backgroundColor: colors.surface }, pressStyle(pressed, busy)]}
         >
           <AppText weight="bold" color={colors.primary} style={styles.partialLabel} numberOfLines={1}>
@@ -431,7 +516,7 @@ function PartialStep({
   );
 }
 
-/** Bước "Thanh toán một phần" theo khoản: tích các khoản cần trả, nhập số tiền (không quá tổng đã tích), khoản lớn nhất được trả hết trước. Chỉ có một khoản thì tích sẵn. */
+/** Bước "Thanh toán một phần" theo khoản: chọn MỘT khoản, nhập số tiền (không quá số còn lại của khoản đó). Chỉ có một khoản thì chọn sẵn. */
 function PickStep({
   message,
   items,
@@ -455,11 +540,7 @@ function PickStep({
   const picked = items.filter((item) => keys.has(item.key));
   const sum = picked.reduce((total, item) => total + item.amount, 0);
   function toggle(key: string) {
-    setKeys((current) => {
-      const next = new Set(current);
-      if (!next.delete(key)) next.add(key);
-      return next;
-    });
+    setKeys((current) => new Set(current.has(key) ? [] : [key]));
     if (problem) onEdit();
   }
   return (
@@ -501,13 +582,117 @@ function PickStep({
         </AppText>
       </View>
       <AppText color={colors.muted} style={styles.stepNote}>
-        {`Đã chọn ${formatVnd(sum)} · trả khoản lớn trước`}
+        {picked.length > 0 ? `Tối đa ${formatVnd(sum)}` : 'Chọn một khoản'}
       </AppText>
     </StepCard>
   );
 }
 
+/** "Thanh toán một phần" khi có danh sách khoản: chọn cách trả. */
+function ChooseStep({ message, onAmount, onItem }: { message: string; onAmount: () => void; onItem: (hide: ReturnType<typeof useSheetClose>) => void }) {
+  const hide = useSheetClose();
+  return (
+    <View style={styles.step}>
+      <SheetHeader title="Thanh toán một phần" />
+      <AppText style={styles.stepMessage}>{message}</AppText>
+      <View style={styles.choose}>
+        <PrimaryButton label="Nhập số tiền" onPress={onAmount} />
+        <SecondaryButton label="Chọn 1 khoản" onPress={() => onItem(hide)} />
+      </View>
+    </View>
+  );
+}
+
+/**
+ * Sau khi nhập số tiền: tích các khoản để trả vào đó. Khoản tích trước được trả hết; khi tổng đã tích đủ số tiền thì không tích thêm được, khoản tích sau cùng nhận phần còn lại
+ * (`allocateInOrder`). Phải tích đủ để phân bổ hết số tiền mới Xác nhận được.
+ */
+function AllocateStep({
+  message,
+  items,
+  amount,
+  problem,
+  busy,
+  receiveQr,
+  onEdit,
+  onProblem,
+  onSubmit,
+}: {
+  message: string;
+  items: readonly PayItem[];
+  amount: number;
+  problem: string;
+  busy: boolean;
+  receiveQr?: ReceiveQr;
+  onEdit: () => void;
+  onProblem: (text: string) => void;
+  onSubmit: (parts: PayPart[]) => void;
+}) {
+  const colors = useColors();
+  const [keys, setKeys] = useState<readonly string[]>([]);
+  const picked = keys.flatMap((key) => items.filter((item) => item.key === key));
+  const sum = picked.reduce((total, item) => total + item.amount, 0);
+  const full = sum >= amount;
+  const parts = allocateInOrder(picked, amount);
+  function toggle(key: string) {
+    if (!keys.includes(key) && full) return;
+    setKeys(keys.includes(key) ? keys.filter((item) => item !== key) : [...keys, key]);
+    if (problem) onEdit();
+  }
+  return (
+    <StepCard
+      title={`Trả ${formatVnd(amount)}`}
+      message={message}
+      problem={problem}
+      busy={busy}
+      onConfirm={() => (full ? onSubmit(parts) : onProblem(`Chọn thêm khoản, còn ${formatVnd(amount - sum)} chưa phân bổ.`))}
+      footer={receiveQr && <ReceiveQrInline qr={receiveQr} amount={amount} />}>
+      <ScrollView style={styles.pickList} keyboardShouldPersistTaps="handled">
+        {items.map((item) => {
+          const checked = keys.includes(item.key);
+          const paid = parts.find((part) => part.key === item.key)?.amount ?? 0;
+          return (
+            <Pressable key={item.key} accessibilityRole="button" accessibilityLabel={`${item.title} ${formatVnd(item.amount)}`} onPress={() => toggle(item.key)} style={[styles.pickRow, !checked && full && styles.pickOff]}>
+              <CheckSlot active checked={checked} label={item.title} onToggle={() => toggle(item.key)} />
+              <View style={styles.flex}>
+                <AppText weight="medium" style={styles.pickTitle} numberOfLines={1}>
+                  {item.title}
+                </AppText>
+                {checked && paid < item.amount ? (
+                  <AppText color={colors.warning} style={styles.stepNote}>
+                    {`Trả ${formatVnd(paid)}, còn ${formatVnd(item.amount - paid)}`}
+                  </AppText>
+                ) : (
+                  !!item.sub && (
+                    <AppText color={colors.muted} style={styles.stepNote} numberOfLines={1}>
+                      {item.sub}
+                    </AppText>
+                  )
+                )}
+              </View>
+              <AppText weight="semibold" style={styles.pickTitle}>
+                {formatVnd(item.amount)}
+              </AppText>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
+      <View style={styles.sumRow}>
+        <AppText color={colors.muted} style={styles.stepNote}>
+          Đã chọn
+        </AppText>
+        <AppText weight="bold" color={full ? colors.success : colors.ink} style={styles.pickTitle}>
+          {formatVnd(sum)}
+        </AppText>
+      </View>
+    </StepCard>
+  );
+}
+
 const styles = StyleSheet.create({
+  choose: { gap: 10, marginTop: 6 },
+  pickOff: { opacity: 0.4 },
+  sumRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   pickList: { maxHeight: 220, alignSelf: 'stretch' },
   pickRow: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44 },
   pickTitle: { fontSize: 14.5, lineHeight: 20 },

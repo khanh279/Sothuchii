@@ -6,6 +6,7 @@ import { AppText } from '@/components/app-text';
 import { ModalPresence } from '@/components/modal-presence';
 import { AppRadius } from '@/constants/palette';
 import { useColors } from '@/hooks/use-colors';
+import { useKeyboardHeight } from '@/hooks/use-keyboard-height';
 
 const USE_NATIVE = Platform.OS !== 'web';
 /** Độ cao xuất phát (dp) của tờ khi trượt lên: đủ lớn để nằm ngoài màn hình kể cả tờ cao. */
@@ -14,8 +15,6 @@ const OPEN_MS = 180;
 const CLOSE_MS = 160;
 /** Chuyển giữa hai tờ (tờ cũ xuống, tờ mới hiện) và thẻ ở giữa: nhanh hơn để không thấy chờ. */
 const QUICK_MS = 110;
-/** Thẻ ở giữa dời lên cao hơn tâm màn hình một đoạn (dp) bằng đệm đáy gấp đôi: bàn phím hiện khi nhập số không che hai nút Huỷ / Xác nhận. */
-const CENTER_LIFT = 200;
 /** Thẻ ở giữa hiện tại chỗ: mờ dần và phóng từ cỡ này lên 1 (không trượt từ xa lên nên nhanh và gọn). */
 const CENTER_SCALE_FROM = 0.92;
 /** Thời gian (ms) nền mờ còn được giữ nguyên cho tờ kế tiếp: đủ cho tờ cũ trượt xuống rồi tờ mới dựng. */
@@ -68,6 +67,8 @@ export function SheetFrame({ onClose, placement = 'bottom', keepScrim: keepScrim
   const centered = placement === 'center';
   const colors = useColors();
   const insets = useSafeAreaInsets();
+  // Thẻ ở giữa nằm đúng tâm màn hình; bàn phím hiện thì đệm đáy bằng chiều cao bàn phím để thẻ nằm giữa phần còn lại, hai nút không bị che.
+  const keyboard = useKeyboardHeight();
   const [progress] = useState(() => new Animated.Value(0));
   /** Độ đậm của nền mờ: riêng với tờ, để đổi tờ thì nền không sáng lên rồi tối lại. */
   const [scrim] = useState(() => new Animated.Value(consumeHeldScrim() ? 1 : 0));
@@ -96,7 +97,7 @@ export function SheetFrame({ onClose, placement = 'bottom', keepScrim: keepScrim
       <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: colors.scrim, opacity: scrim }]}>
         <Pressable style={StyleSheet.absoluteFill} accessibilityLabel="Đóng" onPress={() => hide()} />
       </Animated.View>
-      <View style={[styles.host, centered ? { justifyContent: 'center', paddingHorizontal: 20, paddingBottom: CENTER_LIFT } : null]} pointerEvents="box-none">
+      <View style={[styles.host, centered ? { justifyContent: 'center', paddingHorizontal: 20, paddingBottom: keyboard } : null]} pointerEvents="box-none">
         <Animated.View
           accessibilityViewIsModal
           style={[

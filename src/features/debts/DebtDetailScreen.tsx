@@ -9,19 +9,22 @@ import { PrimaryButton, ScreenTitle, SectionHeader } from '@/components/design';
 import { SvgIcon } from '@/components/svg-icon';
 import { DebtImageSheet } from '@/features/debts/DebtImageSheet';
 import { PersonPaidCard } from '@/features/debts/PaidStack';
-import { PaymentConfirmSheet } from '@/components/payment-panel';
+import { PartialAmountSheet, PaymentConfirmSheet } from '@/components/payment-panel';
 import { PayPageFrame } from '@/components/pay-page-frame';
 import { PAY_ACTION_BAR_CLEARANCE, PayActionBar } from '@/components/pay-action-bar';
 import { PaymentSheet } from '@/components/payment-sheet';
 import { useToast } from '@/components/toast';
 import { AppRadius } from '@/constants/palette';
 import { PayInputError } from '@/data/payRepository';
-import { deletePaySynced, mergeDebtsSynced, recordMergedPaymentSynced, recordPaymentSynced, undoMergeSynced, type RecordResult, type SyncedPayChange } from '@/data/payService';
+import { deletePaySynced, mergeDebtsSynced, recordMergedPaymentSynced, recordPaymentSynced, recordPickedPartsSynced, undoMergeSynced, type RecordResult, type SyncedPayChange } from '@/data/payService';
 import { debtTransferHistory, type DebtTransferRecord } from '@/domain/billDebtTransfer';
 import { buildDebtDetail } from '@/domain/debtDetail';
 import { buildDebtPeopleSplit } from '@/domain/debtOverview';
 import { periodFromParams, resolveCategory } from '@/domain/expenses';
 import { pickedNote, summarizePicked } from '@/domain/pickedPayment';
+import type { PayPart } from '@/domain/pickedPayment';
+import { billPayItems } from '@/features/bills/BillItemsList';
+import { loanPayItems } from '@/features/debts/payItems';
 import { DebtBreakdown, debtTotalSummary, usePersonDebtLists, type PersonDebtLists } from '@/features/debts/DebtBreakdown';
 import { DebtPaymentPanel, debtPaySummary } from '@/features/debts/DebtPeoplePanel';
 import { describeDebtError, useDebtData } from '@/features/debts/hooks';
@@ -55,6 +58,8 @@ export default function DebtDetailScreen() {
   const [pickedBills, setPickedBills] = useState<ReadonlySet<string>>(new Set());
   const [pickedLoans, setPickedLoans] = useState<ReadonlySet<number>>(new Set());
   const [confirmOpen, setConfirmOpen] = useState(false);
+  /** Đang tích chọn cho "Thanh toán một phần" (chọn xong thì nhập số). */
+  const [partialPick, setPartialPick] = useState(false);
   const lists = usePersonDebtLists(bills, pays, name);
   const detail = loaded && !error ? buildDebtDetail(bills, pays, name, period, categoryName) : null;
   const summary = detail ? debtPaySummary(detail, name) : null;
@@ -75,6 +80,7 @@ export default function DebtDetailScreen() {
   const [imageOpen, setImageOpen] = useState(false);
   function stopSelecting() {
     setSelecting(false);
+    setPartialPick(false);
     setConfirmOpen(false);
     setPickedBills(new Set());
     setPickedLoans(new Set());
@@ -86,6 +92,22 @@ export default function DebtDetailScreen() {
       return;
     }
     setConfirmOpen(true);
+  }
+  // Phần nợ bill không vượt số còn lại của cặp (đã bù trừ); nợ vay là tổng các khoản đã tích.
+  const partialMax = picked.ok ? Math.min(picked.bill?.amount ?? 0, lists.pair?.remaining ?? 0) + (picked.loan?.amount ?? 0) : 0;
+  /** "Thanh toán một phần" khoản đã tích (chỉ một: một bill hoặc một khoản vay). */
+  async function payPartial(amount: number) {
+    const bill: PayPart[] = billPayItems(lists.billItems)
+      .filter((item) => pickedBills.has(item.key))
+      .map((item) => ({ key: item.key, amount }));
+    const loan = loanPayItems(lists.loanList.filter((_, index) => pickedLoans.has(index)));
+    const result = await recordPickedPartsSynced({
+      bill: lists.pair ? { from: lists.pair.from, to: lists.pair.to, parts: bill } : undefined,
+      loan: { name, parts: loan.map((item) => ({ key: item.key, amount })), titles: loan.map((item) => item.title) },
+    });
+    if (result.value.message) toast.show(result.value.message);
+    stopSelecting();
+    await reload();
   }
   /** Ghi các khoản đã chọn: nợ bill chỉ trừ vào đúng các bill đã tích (bill cũ trước), nợ vay trừ vào sổ vay; hai phần là hai giao dịch riêng. */
   async function payPicked() {
@@ -163,8 +185,21 @@ export default function DebtDetailScreen() {
         selection={
           selecting
             ? {
-                bills: { selected: pickedBills, onToggle: (id) => setPickedBills((set) => toggleIn(set, id)) },
-                loans: { selected: pickedLoans, onToggle: (index) => setPickedLoans((set) => toggleIn(set, index)) },
+                bills: {
+                  selected: pickedBills,
+                  onToggle: (id) => {
+                    // Thanh toán một phần: chỉ một khoản trên cả nợ bill và nợ vay.
+                    if (partialPick) setPickedLoans(new Set());
+                    setPickedBills((set) => (partialPick ? new Set(set.has(id) ? [] : [id]) : toggleIn(set, id)));
+                  },
+                },
+                loans: {
+                  selected: pickedLoans,
+                  onToggle: (index) => {
+                    if (partialPick) setPickedBills(new Set());
+                    setPickedLoans((set) => (partialPick ? new Set(set.has(index) ? [] : [index]) : toggleIn(set, index)));
+                  },
+                },
               }
             : undefined
         }
@@ -194,12 +229,25 @@ export default function DebtDetailScreen() {
       </KeyboardAwareScrollView>
       <PayActionBar
         visible={selecting || !!summary}
-        label={selecting ? (picked.count > 0 ? `Thanh toán ${picked.count} khoản · ${formatVnd(picked.total)}` : 'Chọn khoản cần thanh toán') : undefined}
+        label={selecting ? (picked.count > 0 ? (partialPick ? 'Thanh toán một phần · nhập số tiền' : `Thanh toán ${picked.count} khoản · ${formatVnd(picked.total)}`) : partialPick ? 'Chọn khoản thanh toán một phần' : 'Chọn các khoản thanh toán') : undefined}
         disabled={selecting && picked.count === 0}
         bottom={16}
         onPress={selecting ? pressPickedPay : () => setPayOpen(true)}
       />
-      {confirmOpen && picked.ok && (
+      {confirmOpen && partialPick && picked.ok && (
+        <PartialAmountSheet
+          message={picked.direction === 'owe' ? `Tôi trả ${name}` : `${name} trả tôi`}
+          max={partialMax}
+          receiveQr={receiveQr}
+          onSubmit={payPartial}
+          onCancel={() => setConfirmOpen(false)}
+          onFailure={(e) => {
+            setConfirmOpen(false);
+            toast.show(describeDebtError(e));
+          }}
+        />
+      )}
+      {!partialPick && confirmOpen && picked.ok && (
         <PaymentConfirmSheet
           message={picked.direction === 'owe' ? `Tôi trả ${name}` : `${name} trả tôi`}
           amountText={formatVnd(picked.total)}
@@ -219,6 +267,10 @@ export default function DebtDetailScreen() {
             pays={pays}
             period={period}
             onSelectItems={() => setSelecting(true)}
+            onPickPartial={() => {
+              setPartialPick(true);
+              setSelecting(true);
+            }}
             receiveQr={receiveQr}
             onDone={() => setPayOpen(false)}
             onPaid={async (message) => {

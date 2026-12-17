@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { KeyboardAwareScrollView } from '@/components/keyboard-aware-scroll';
 import { AppText } from '@/components/app-text';
 import { EmptyState, ScreenTitle } from '@/components/design';
-import { PaymentConfirmSheet, PaymentPanel } from '@/components/payment-panel';
+import { PartialAmountSheet, PaymentConfirmSheet, PaymentPanel } from '@/components/payment-panel';
 import { useExpenseSettings } from '@/features/expenses/hooks';
 import { PaymentSheet } from '@/components/payment-sheet';
 import { PAY_ACTION_BAR_CLEARANCE, PayActionBar } from '@/components/pay-action-bar';
@@ -44,6 +44,8 @@ export default function LoanDebtScreen() {
   const [selecting, setSelecting] = useState(false);
   const [picked, setPicked] = useState<ReadonlySet<number>>(new Set());
   const [confirmOpen, setConfirmOpen] = useState(false);
+  /** Đang tích chọn cho "Thanh toán một phần" (chọn xong thì nhập số). */
+  const [partialPick, setPartialPick] = useState(false);
   const [busy, setBusy] = useState(false);
   const detail = useMemo(() => {
     if (!loaded || error) return null;
@@ -66,6 +68,7 @@ export default function LoanDebtScreen() {
   const summary = summarizePicked({ pair: null, owner: 'Tôi', billItems: [], pickedBills: new Set(), loanViews: detail?.views ?? [], pickedLoans: picked, loanNet: loan });
   function stopSelecting() {
     setSelecting(false);
+    setPartialPick(false);
     setConfirmOpen(false);
     setPicked(new Set());
   }
@@ -76,6 +79,14 @@ export default function LoanDebtScreen() {
       return;
     }
     setConfirmOpen(true);
+  }
+  /** "Thanh toán một phần" khoản vay đã tích (chỉ một). */
+  async function payPartial(amount: number) {
+    const items = loanPayItems((detail?.views ?? []).filter((_, index) => picked.has(index)));
+    const result = await recordPickedPartsSynced({ loan: { name, parts: items.map((item) => ({ key: item.key, amount })), titles: items.map((item) => item.title) } });
+    if (result.value.message) toast.show(result.value.message);
+    stopSelecting();
+    await reload();
   }
   async function payPicked() {
     if (busy || !summary.ok || !summary.loan) return;
@@ -126,6 +137,8 @@ export default function LoanDebtScreen() {
                     selected: picked,
                     onToggle: (index) =>
                       setPicked((set) => {
+                        // Thanh toán một phần: chỉ một khoản.
+                        if (partialPick) return new Set(set.has(index) ? [] : [index]);
                         const next = new Set(set);
                         if (next.has(index)) next.delete(index);
                         else next.add(index);
@@ -168,12 +181,25 @@ export default function LoanDebtScreen() {
       </KeyboardAwareScrollView>
       <PayActionBar
         visible={!!detail && canPay}
-        label={selecting ? (summary.count > 0 ? `Thanh toán ${summary.count} khoản · ${formatVnd(summary.total)}` : 'Chọn khoản cần thanh toán') : undefined}
+        label={selecting ? (summary.count > 0 ? (partialPick ? 'Thanh toán một phần · nhập số tiền' : `Thanh toán ${summary.count} khoản · ${formatVnd(summary.total)}`) : partialPick ? 'Chọn khoản thanh toán một phần' : 'Chọn các khoản thanh toán') : undefined}
         disabled={selecting && summary.count === 0}
         bottom={16}
         onPress={selecting ? pressPickedPay : () => setPayOpen(true)}
       />
-      {confirmOpen && summary.ok && summary.loan && (
+      {confirmOpen && partialPick && summary.ok && (
+        <PartialAmountSheet
+          message={summary.direction === 'owe' ? `Tôi trả ${name}` : `${name} trả tôi`}
+          max={summary.total}
+          receiveQr={receiveQr}
+          onSubmit={payPartial}
+          onCancel={() => setConfirmOpen(false)}
+          onFailure={(e) => {
+            setConfirmOpen(false);
+            toast.show(describeDebtError(e));
+          }}
+        />
+      )}
+      {!partialPick && confirmOpen && summary.ok && summary.loan && (
         <PaymentConfirmSheet
           message={summary.direction === 'owe' ? `Tôi trả ${name}` : `${name} trả tôi`}
           amountText={formatVnd(summary.total)}
@@ -200,6 +226,10 @@ export default function LoanDebtScreen() {
               const result = await recordPickedPartsSynced({ loan: { name, parts, titles } });
               if (result.value.message) toast.show(result.value.message);
               await reload();
+            }}
+            onPickPartial={() => {
+              setPartialPick(true);
+              setSelecting(true);
             }}
             onPay={async (amount) => {
               const result = await recordPaymentSynced(name, 'loan', amount);

@@ -6,14 +6,14 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { KeyboardAwareScrollView } from '@/components/keyboard-aware-scroll';
 import { AppText } from '@/components/app-text';
 import { EmptyState, ScreenTitle } from '@/components/design';
-import { PaymentConfirmSheet } from '@/components/payment-panel';
+import { PartialAmountSheet, PaymentConfirmSheet } from '@/components/payment-panel';
 import { useExpenseSettings } from '@/features/expenses/hooks';
 import { PayPageFrame } from '@/components/pay-page-frame';
 import { PAY_ACTION_BAR_CLEARANCE, PayActionBar } from '@/components/pay-action-bar';
 import { PaymentSheet } from '@/components/payment-sheet';
 import { useToast } from '@/components/toast';
 import { PayInputError } from '@/data/payRepository';
-import { recordMergedPaymentSynced } from '@/data/payService';
+import { recordMergedPaymentSynced, recordPickedPartsSynced } from '@/data/payService';
 import { pickedNote, summarizePicked } from '@/domain/pickedPayment';
 import { PageLayout } from '@/constants/layout';
 import { AppRadius } from '@/constants/palette';
@@ -52,6 +52,8 @@ export default function BillPaymentScreen() {
   const [selecting, setSelecting] = useState(false);
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const [confirmOpen, setConfirmOpen] = useState(false);
+  /** Đang tích chọn cho "Thanh toán một phần" (chọn xong thì nhập số), khác với trả đủ các khoản đã chọn. */
+  const [partialPick, setPartialPick] = useState(false);
   const [busy, setBusy] = useState(false);
   const pair = useMemo(() => findBillPair(buildBillPairs(bills, pays, period), pairKey ?? null), [bills, pays, period, pairKey]);
   // Chỉ các khoản còn phải thanh toán (đã trả đủ thì ẩn); mỗi dòng ghi SỐ CÒN LẠI của khoản đó.
@@ -65,16 +67,30 @@ export default function BillPaymentScreen() {
   const summary = summarizePicked({ pair: pair ?? null, owner: BILL_OWNER_NAME, billItems: items, pickedBills: picked, loanViews: [], pickedLoans: new Set(), loanNet: 0 });
   function stopSelecting() {
     setSelecting(false);
+    setPartialPick(false);
     setConfirmOpen(false);
     setPicked(new Set());
   }
   function toggle(billId: string) {
     setPicked((set) => {
+      // Thanh toán một phần: chỉ một khoản (tích khoản khác thì bỏ khoản cũ).
+      if (partialPick) return new Set(set.has(billId) ? [] : [billId]);
       const next = new Set(set);
       if (next.has(billId)) next.delete(billId);
       else next.add(billId);
       return next;
     });
+  }
+  /** "Thanh toán một phần" khoản đã tích (chỉ một). */
+  async function payPartial(amount: number) {
+    if (!pair) return;
+    const parts = billPayItems(items)
+      .filter((item) => picked.has(item.key))
+      .map((item) => ({ key: item.key, amount }));
+    const result = await recordPickedPartsSynced({ bill: { from: pair.from, to: pair.to, parts } });
+    if (result.value.message) toast.show(result.value.message);
+    stopSelecting();
+    await reload();
   }
   async function payPicked() {
     if (busy || !summary.ok || !summary.bill) return;
@@ -162,12 +178,25 @@ export default function BillPaymentScreen() {
       </KeyboardAwareScrollView>
       <PayActionBar
         visible={!!pair && loaded && !error}
-        label={selecting ? (summary.count > 0 ? `Thanh toán ${summary.count} khoản · ${formatVnd(summary.total)}` : 'Chọn khoản cần thanh toán') : undefined}
+        label={selecting ? (summary.count > 0 ? (partialPick ? 'Thanh toán một phần · nhập số tiền' : `Thanh toán ${summary.count} khoản · ${formatVnd(summary.total)}`) : partialPick ? 'Chọn khoản thanh toán một phần' : 'Chọn các khoản thanh toán') : undefined}
         disabled={selecting && summary.count === 0}
         bottom={16}
         onPress={selecting ? () => setConfirmOpen(true) : () => setPayOpen(true)}
       />
-      {confirmOpen && pair && summary.ok && (
+      {confirmOpen && partialPick && pair && summary.ok && (
+        <PartialAmountSheet
+          message={`${pair.from} trả ${pair.to}`}
+          max={Math.min(summary.total, pair.remaining)}
+          receiveQr={receiveQr}
+          onSubmit={payPartial}
+          onCancel={() => setConfirmOpen(false)}
+          onFailure={(e) => {
+            setConfirmOpen(false);
+            toast.show(describeDebtError(e));
+          }}
+        />
+      )}
+      {confirmOpen && !partialPick && pair && summary.ok && (
         <PaymentConfirmSheet
           message={`${pair.from} trả ${pair.to}`}
           amountText={formatVnd(summary.total)}
@@ -186,6 +215,10 @@ export default function BillPaymentScreen() {
             period={period}
             onSelectItems={() => setSelecting(true)}
             items={billPayItems(items)}
+            onPickPartial={() => {
+              setPartialPick(true);
+              setSelecting(true);
+            }}
             receiveQr={receiveQr}
             onPaid={async (message) => {
               if (message) toast.show(message);

@@ -1,4 +1,4 @@
-import { createContext, useContext, useState } from 'react';
+import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/components/app-text';
@@ -75,6 +75,15 @@ export function useAmountSuggest(value: number, onChangeValue: (value: number) =
     return last;
   }
 
+  /** Ô đang được gõ. Ô bị gỡ khi đang gõ (đóng thẻ nhập số) thì không có onBlur: phải tự ẩn thanh, nếu không thanh ở lại và che nút bên dưới. */
+  const focused = useRef(false);
+  useEffect(
+    () => () => {
+      if (focused.current) host?.show(null);
+    },
+    [host],
+  );
+
   function publish(typed: number) {
     if (!host) return;
     // Luôn hiện thanh (kể cả chưa có gợi ý) khi ô đang được gõ để chiều cao không đổi; chỉ `onBlur` mới ẩn.
@@ -88,12 +97,19 @@ export function useAmountSuggest(value: number, onChangeValue: (value: number) =
   return {
     /** Gọi khi người dùng gõ ra số đồng mới. */
     onTyped: (typed: number) => {
+      focused.current = true;
       onChangeValue(typed);
       publish(typed);
     },
     inputProps: {
-      onFocus: () => publish(value),
-      onBlur: () => host?.show(null),
+      onFocus: () => {
+        focused.current = true;
+        publish(value);
+      },
+      onBlur: () => {
+        focused.current = false;
+        host?.show(null);
+      },
     },
   };
 }

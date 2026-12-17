@@ -74,3 +74,9 @@ export function summarizePicked(input: {
     total: billAmount + loanAmount,
   };
 }
+
+/** Phần "Thanh toán một phần" của một khoản đã chọn (`key`: mã bill / mã khoản vay / khoá khoản quỹ). */
+export interface PayPart {
+  key: string;
+  amount: Vnd;
+}

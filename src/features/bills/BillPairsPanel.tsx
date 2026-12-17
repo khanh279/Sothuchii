@@ -203,8 +203,10 @@ interface PanelProps {
   onFailure: (message: string) => void;
   /** Có thì tờ thanh toán có thêm nút "Chọn các khoản thanh toán" (trang vào chế độ tích chọn). */
   onSelectItems?: () => void;
-  /** Các khoản tích chọn của "Thanh toán một phần". */
+  /** Các khoản để phân bổ khi "Nhập số tiền". */
   items: readonly PayItem[];
+  /** "Chọn 1 khoản": trang vào chế độ tích chọn rồi mới nhập số. */
+  onPickPartial?: () => void;
   /** Người kia trả tiền cho mình: thẻ xác nhận có nút "Mã QR nhận tiền". */
   receiveQr?: ReceiveQr;
 }
@@ -213,7 +215,7 @@ interface PanelProps {
  * Bảng thanh toán của một cặp trên trang Thanh toán bill (thẻ tổng nằm ở trang): dùng lại
  * `PaymentPanel` (tờ đáy hai nút Thanh toán toàn bộ / một phần, rồi thẻ xác nhận / nhập số). Ghi bằng `recordBillPairPaymentSynced`, tính lại số còn lại lúc ghi.
  */
-export function BillPaymentPanel({ pair, period, onSelectItems, items, receiveQr, onPaid, onDone, onFailure }: PanelProps) {
+export function BillPaymentPanel({ pair, period, onSelectItems, onPickPartial, items, receiveQr, onPaid, onDone, onFailure }: PanelProps) {
   return (
     <>
       <PaymentPanel
@@ -222,6 +224,7 @@ export function BillPaymentPanel({ pair, period, onSelectItems, items, receiveQr
         receiver={pair.to}
         onSelectItems={onSelectItems}
         receiveQr={receiveQr}
+        onPickPartial={onPickPartial}
         items={items}
         onPayParts={async (parts) => {
           const result = await recordPickedPartsSynced({ bill: { from: pair.from, to: pair.to, parts } });

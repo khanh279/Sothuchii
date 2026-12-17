@@ -21,6 +21,9 @@ const TRANSFER_BILL_PREFIX = 'dt:';
 /** Tên hiển thị trong câu: "Tôi" viết thường ("B nợ tôi"), người khác giữ nguyên. */
 export const spokenName = (name: string, owner: string = BILL_OWNER_NAME): string => (name === owner ? 'tôi' : name);
 
+/** Câu ngắn của một lần chuyển nợ: "An nợ tôi thay Bình" (An nhận khoản Bình đang nợ tôi). */
+export const transferPhrase = (debtor: string, via: string, creditor: string, owner: string = BILL_OWNER_NAME): string => `${debtor} nợ ${spokenName(creditor, owner)} thay ${spokenName(via, owner)}`;
+
 /** Các bill ảo của mọi lần chuyển nợ (mỗi nhóm đủ hai bản ghi): "Z nhận X x", tức X nợ Z x. */
 export function transferBills(pays: readonly Pay[]): Bill[] {
   const groups = new Map<string, Pay[]>();

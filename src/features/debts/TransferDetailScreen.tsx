@@ -8,7 +8,7 @@ import { DetailField, DetailHero, DetailNotice } from '@/components/detail-parts
 import { Panel, ScreenTitle } from '@/components/design';
 import { useToast } from '@/components/toast';
 import { deletePaySynced } from '@/data/payService';
-import { spokenName, transferRecord } from '@/domain/transferBills';
+import { spokenName, transferPhrase, transferRecord } from '@/domain/transferBills';
 import { describeDebtError, useDebtData } from '@/features/debts/hooks';
 import { useColors } from '@/hooks/use-colors';
 import { formatVnDate } from '@/utils/date';
@@ -88,7 +88,7 @@ export default function TransferDetailScreen() {
   return (
     <View style={[styles.screen, { backgroundColor: colors.bg }]}>
       <Stack.Screen options={{ title: 'Chuyển nợ bill', headerShown: false }} />
-      <ScreenTitle title={record ? `Chuyển nợ ${spokenName(record.via)} → ${spokenName(record.debtor)}` : 'Chuyển nợ bill'} topInset={insets.top} />
+      <ScreenTitle title={record ? transferPhrase(record.debtor, record.via, record.creditor) : 'Chuyển nợ bill'} topInset={insets.top} />
       {body}
     </View>
   );

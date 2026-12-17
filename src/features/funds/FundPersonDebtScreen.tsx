@@ -8,7 +8,7 @@ import { AppText } from '@/components/app-text';
 import { DetailNotice } from '@/components/detail-parts';
 import { CheckSlot } from '@/components/check-slot';
 import { EmptyState, PrimaryButton, ScreenTitle, SecondaryButton } from '@/components/design';
-import { PaymentConfirmSheet } from '@/components/payment-panel';
+import { PartialAmountSheet, PaymentConfirmSheet } from '@/components/payment-panel';
 import { PayPageFrame } from '@/components/pay-page-frame';
 import { useToast } from '@/components/toast';
 import { PAY_ACTION_BAR_CLEARANCE, PayActionBar } from '@/components/pay-action-bar';
@@ -40,6 +40,8 @@ export default function FundPersonDebtScreen() {
   const toast = useToast();
   // Trang "Quỹ nợ": chọn các khoản quỹ nợ để thanh toán — tích khoản nào thì quỹ trả đủ khoản đó (khoản gốc là khoản cá nhân ứng chi hoặc phần chi vượt tiền ứng).
   const [selecting, setSelecting] = useState(false);
+  /** Đang tích chọn cho "Thanh toán một phần" (chọn xong thì nhập số). */
+  const [partialPick, setPartialPick] = useState(false);
   const [pickedKeys, setPickedKeys] = useState<ReadonlySet<string>>(new Set());
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [paying, setPaying] = useState(false);
@@ -66,11 +68,14 @@ export default function FundPersonDebtScreen() {
 
   function stopSelecting() {
     setSelecting(false);
+    setPartialPick(false);
     setConfirmOpen(false);
     setPickedKeys(new Set());
   }
   function togglePick(key: string) {
     setPickedKeys((set) => {
+      // Thanh toán một phần: chỉ một khoản.
+      if (partialPick) return new Set(set.has(key) ? [] : [key]);
       const next = new Set(set);
       if (next.has(key)) next.delete(key);
       else next.add(key);
@@ -82,6 +87,11 @@ export default function FundPersonDebtScreen() {
     setConfirmOpen(true);
   }
   /** Ghi từng khoản đã chọn, mỗi khoản trả đủ số còn nợ của chính nó. */
+  /** "Thanh toán một phần" khoản quỹ nợ đã tích (chỉ một). */
+  async function payPartial(amount: number) {
+    await payMany(pickedTargets.map((target) => ({ target, amount })));
+    stopSelecting();
+  }
   async function payPicked() {
     if (paying || pickedTargets.length === 0) return;
     setPaying(true);
@@ -315,16 +325,30 @@ export default function FundPersonDebtScreen() {
           ) : undefined
         }
       />
-      <KeyboardAwareScrollView contentContainerStyle={[styles.content, { paddingBottom: 24 + insets.bottom + (canPay || selecting ? PAY_ACTION_BAR_CLEARANCE : 0) }]}>{body}</KeyboardAwareScrollView>
+      <KeyboardAwareScrollView contentContainerStyle={[styles.content, { paddingBottom: 24 + insets.bottom + (canPay || selecting ? PAY_ACTION_BAR_CLEARANCE : 0) }]}>
+        {body}
+      </KeyboardAwareScrollView>
       <PayActionBar
         visible={canPay || selecting}
-        label={selecting ? (pickedTargets.length > 0 ? `Thanh toán ${pickedTargets.length} khoản · ${formatVnd(pickedTotal)}` : 'Chọn khoản cần thanh toán') : undefined}
+        label={selecting ? (pickedTargets.length > 0 ? (partialPick ? 'Thanh toán một phần · nhập số tiền' : `Thanh toán ${pickedTargets.length} khoản · ${formatVnd(pickedTotal)}`) : partialPick ? 'Chọn khoản thanh toán một phần' : 'Chọn các khoản thanh toán') : undefined}
         disabled={selecting && pickedTargets.length === 0}
         bottom={16}
         onPress={selecting ? pressPickedPay : () => setPayOpen(true)}
       />
-      {payOpen && <FundPayFlow data={data} person={person.trim()} scope={fund} side={side} reload={reload} onClose={() => setPayOpen(false)} onSelectItems={side === 'owed' ? () => setSelecting(true) : undefined} />}
-      {confirmOpen && pickedTargets.length > 0 && (
+      {payOpen && <FundPayFlow data={data} person={person.trim()} scope={fund} side={side} reload={reload} onClose={() => setPayOpen(false)} onSelectItems={side === 'owed' ? () => setSelecting(true) : undefined} onPickPartial={side === 'owed' ? () => { setPartialPick(true); setSelecting(true); } : undefined} />}
+      {confirmOpen && partialPick && pickedTargets.length > 0 && (
+        <PartialAmountSheet
+          message={`${picker} trả ${person}`}
+          max={pickedTotal}
+          onSubmit={payPartial}
+          onCancel={() => setConfirmOpen(false)}
+          onFailure={(e) => {
+            setConfirmOpen(false);
+            toast.show(describeFundError(e));
+          }}
+        />
+      )}
+      {confirmOpen && !partialPick && pickedTargets.length > 0 && (
         <PaymentConfirmSheet message={`${picker} trả ${person}`} amountText={formatVnd(pickedTotal)} amount={pickedTotal} note={`Thanh toán ${pickedTargets.length} khoản đã chọn`} busy={paying} onCancel={() => setConfirmOpen(false)} onConfirm={() => void payPicked()} />
       )}
     </View>

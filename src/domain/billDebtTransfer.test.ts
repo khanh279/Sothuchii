@@ -48,7 +48,7 @@ describe('debtTransferOptions', () => {
   it('hai khoản nối nhau (A nợ B, B nợ tôi) là một cách chuyển; tối đa là số nhỏ hơn', () => {
     const options = debtTransferOptions(buildBillPairs(BILLS, [], ALL));
     expect(options.map((o) => [o.debtor, o.via, o.creditor, o.debtorOwes, o.viaOwes, o.max])).toEqual([['An', 'Bình', 'Tôi', 50_000, 50_000, 50_000]]);
-    expect(options[0]).toMatchObject({ debtorBills: ['D1'], viaBills: ['D2'] });
+    expect(options[0]).toMatchObject({ debtorBills: ['D1'], viaBills: ['D2'], owedNow: 0 });
   });
 
   it('người chung là Tôi: A nợ tôi, tôi nợ Chi', () => {
@@ -70,8 +70,8 @@ describe('chuyển nợ: B nợ tôi → A nợ tôi (A đang nợ B)', () => {
       ['dt', 'An', 'Bình', 50_000],
       ['dt', 'Bình', 'Tôi', 50_000],
     ]);
-    expect(pays.every((x) => x.note === 'Chuyển nợ Bình → An 50.000 ₫' && isDebtTransferPay(x))).toBe(true);
-    expect(debtTransferNote('An', 'Tôi', 50_000)).toBe('Chuyển nợ tôi → An 50.000 ₫');
+    expect(pays.every((x) => x.note === 'An nợ tôi thay Bình 50.000 ₫' && isDebtTransferPay(x))).toBe(true);
+    expect(debtTransferNote('An', 'Tôi', 'Chi', 50_000)).toBe('An nợ Chi thay tôi 50.000 ₫');
   });
 
   it('Bình hết nợ tôi, An nợ tôi 50k (khoản nợ mới), An hết nợ Bình', () => {
@@ -90,7 +90,7 @@ describe('chuyển nợ: B nợ tôi → A nợ tôi (A đang nợ B)', () => {
 
   it('ghi chú hiện trên dòng sổ nợ, không phải "Tôi trả"/"trả tôi"; không sinh chi tiêu cá nhân', () => {
     const binh = personLedger(debtEvents(BILLS, pays), 'Bình').ev.bill.filter((e) => e.k === 'pay');
-    expect(ledgerItems(binh).map((x) => [x.t, x.s])).toEqual([['Chuyển nợ bill', 'Chuyển nợ Bình → An 50.000 ₫']]);
+    expect(ledgerItems(binh).map((x) => [x.t, x.s])).toEqual([['Chuyển nợ bill', 'An nợ tôi thay Bình 50.000 ₫']]);
     expect(allocatePayments(BILLS, pays)).toEqual({});
   });
 

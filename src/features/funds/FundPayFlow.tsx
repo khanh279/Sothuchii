@@ -13,7 +13,7 @@ import { newExpenseId } from '@/domain/expenses';
 import { combinedPayoutLimit, fundPersonTargets, maxPayoutNow, planCombinedPayout, type FundPayTarget } from '@/domain/fundAdvance';
 import { describeFundError } from '@/features/funds/hooks';
 import type { PersonDebtSide } from '@/domain/fundPerson';
-import type { PayPart } from '@/domain/splitPayment';
+import type { PayPart } from '@/domain/pickedPayment';
 import { useColors } from '@/hooks/use-colors';
 import type { FundData } from '@/types/fund';
 import { todayStr } from '@/utils/date';
@@ -141,6 +141,8 @@ interface FlowProps {
   onClose: () => void;
   /** Trang "Quỹ nợ": có thì tờ thanh toán có thêm nút "Chọn các khoản thanh toán" (trang vào chế độ tích chọn các khoản quỹ nợ). */
   onSelectItems?: () => void;
+  /** Trang "Quỹ nợ": "Thanh toán một phần" thì trang tích chọn khoản rồi mới nhập số. */
+  onPickPartial?: () => void;
 }
 
 /**
@@ -154,9 +156,9 @@ export function FundPayFlow(props: FlowProps) {
 
 /**
  * Trang "Quỹ nợ": các khoản quỹ nợ người đó được GỘP thành MỘT lần thanh toán, không chọn từng khoản. Toàn bộ = trả hết số trả được ngay (tối đa bằng tổng còn nợ);
- * một phần = tích các khoản rồi nhập số, khoản LỚN NHẤT được trả hết trước (`splitLargestFirst`).
+ * một phần = trang tích chọn khoản rồi nhập số, khoản LỚN NHẤT được trả hết trước (`splitLargestFirst`).
  */
-function FundOwedFlow({ data, person, scope, reload, onClose, onSelectItems }: FlowProps) {
+function FundOwedFlow({ data, person, scope, reload, onClose, onSelectItems, onPickPartial }: FlowProps) {
   const colors = useColors();
   const toast = useToast();
   const { payMany } = useFundPay(reload);
@@ -182,6 +184,7 @@ function FundOwedFlow({ data, person, scope, reload, onClose, onSelectItems }: F
         receiver={person}
         onSelectItems={onSelectItems}
         warning={limited ? `Quỹ chỉ có thể quyết toán tối đa ${formatVnd(limit)}` : undefined}
+        onPickPartial={onPickPartial}
         items={fundPayItems(owed, (item) => fundName(item.fundId))}
         onPayParts={(parts) => payMany(fundParts(owed, parts))}
         onPay={(amount) => payMany(planCombinedPayout(owed, amount))}

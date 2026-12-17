@@ -10,11 +10,11 @@ import { syncBillExpenses } from '@/data/billSync';
 import { PayInputError, appendPays, deletePayGroup, deletePays, loadPays, replacePayGroup, setPayNotes, updatePay, type PayPatch } from '@/data/payRepository';
 import { MERGED_PAY_LABEL } from '@/domain/billAllocation';
 import { debtTransferDrafts, debtTransferOptions, newDebtTransferGroupId, withTransferPartners } from '@/domain/billDebtTransfer';
-import { spokenName } from '@/domain/transferBills';
+import { transferPhrase } from '@/domain/transferBills';
 import { billPairKey, buildBillPairs, buildBillPairsFor } from '@/domain/billPairs';
 import { billTransferStatuses } from '@/domain/billPayment';
 import { loanLineViews } from '@/domain/loanAllocation';
-import type { PayPart } from '@/domain/splitPayment';
+import type { PayPart } from '@/domain/pickedPayment';
 import { checkPairPayment, pairAmountDraft, personBillRows } from '@/domain/billPerson';
 import { debtPaymentMessage, planDebtPayment, type DebtPayOption } from '@/domain/debtPay';
 import {
@@ -217,7 +217,7 @@ export async function updatePayGroupSynced(
   return thenSync(await replacePayGroup(ids, replacement));
 }
 
-/** Các phần "Thanh toán một phần" theo khoản đã tích: nợ bill (`key` = mã bill, chiều `from` → `to`) và / hoặc nợ vay với `name` (`key` = mã khoản vay). Đã xếp khoản lớn trước. */
+/** Các phần "Thanh toán một phần" theo khoản đã tích: nợ bill (`key` = mã bill, chiều `from` → `to`) và / hoặc nợ vay với `name` (`key` = mã khoản vay). */
 export interface PickedParts {
   bill?: { from: string; to: string; parts: readonly PayPart[] };
   loan?: { name: string; parts: readonly PayPart[]; titles: readonly string[] };
@@ -287,5 +287,5 @@ export async function transferBillDebtSynced(debtor: string, via: string, credit
   const group = newDebtTransferGroupId(now);
   const created = finalizeNewPays(drafts, { now, today: todayStr(), newId: () => newBillId() }).map((pay) => ({ ...pay, grp: group }));
   await appendPays(created);
-  return thenSync({ recorded: true, message: `Đã chuyển nợ ${spokenName(via)} → ${spokenName(debtor)} ${formatVnd(check.amount)}` });
+  return thenSync({ recorded: true, message: `Đã chuyển nợ: ${transferPhrase(debtor, via, creditor)} ${formatVnd(check.amount)}` });
 }

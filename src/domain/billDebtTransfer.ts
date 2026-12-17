@@ -9,10 +9,9 @@
 
 import { MERGED_PAY_LABEL } from '@/domain/billAllocation';
 import type { BillPair } from '@/domain/billPairs';
-import { BILL_OWNER_NAME } from '@/domain/bills';
 import { DEBT_ZERO, type PayDraft } from '@/domain/ledger';
 import { roundVnd } from '@/domain/money';
-import { DEBT_TRANSFER_KIND, isDebtTransferPay, spokenName } from '@/domain/transferBills';
+import { DEBT_TRANSFER_KIND, isDebtTransferPay, transferPhrase } from '@/domain/transferBills';
 import type { Vnd } from '@/types/money';
 import type { Pay } from '@/types/pay';
 import { formatVnd } from '@/utils/format';
@@ -28,6 +27,8 @@ export interface DebtTransferOption {
   debtorOwes: Vnd;
   viaOwes: Vnd;
   max: Vnd;
+  /** `debtor` đang nợ `creditor` sẵn bao nhiêu (0 = chưa nợ); null = đang theo chiều ngược lại. */
+  owedNow: Vnd | null;
   /** Bill của từng khoản trong phạm vi (bản ghi chỉ trừ vào các bill này). */
   debtorBills: string[];
   viaBills: string[];
@@ -50,6 +51,7 @@ export function debtTransferOptions(pairs: readonly BillPair[]): DebtTransferOpt
         debtorOwes: first.remaining,
         viaOwes: second.remaining,
         max: roundVnd(Math.min(first.remaining, second.remaining)),
+        owedNow: live.some((pair) => pair.from === second.to && pair.to === first.from) ? null : (live.find((pair) => pair.from === first.from && pair.to === second.to)?.remaining ?? 0),
         debtorBills: [...first.billIds],
         viaBills: [...second.billIds],
       });
@@ -58,9 +60,9 @@ export function debtTransferOptions(pairs: readonly BillPair[]): DebtTransferOpt
   return options.sort((x, y) => y.max - x.max || x.debtor.localeCompare(y.debtor) || x.creditor.localeCompare(y.creditor) || x.via.localeCompare(y.via));
 }
 
-/** Ghi chú chung của hai bản ghi trong một lần chuyển nợ: "Chuyển nợ B → A 50.000 ₫" (khoản B nợ chuyển sang A; "tôi" khi là chủ máy). */
-export function debtTransferNote(debtor: string, via: string, amount: Vnd, owner: string = BILL_OWNER_NAME): string {
-  return `Chuyển nợ ${spokenName(via, owner)} → ${spokenName(debtor, owner)} ${formatVnd(amount)}`;
+/** Ghi chú chung của hai bản ghi trong một lần chuyển nợ: "An nợ tôi thay Bình 45.000 ₫". */
+export function debtTransferNote(debtor: string, via: string, creditor: string, amount: Vnd): string {
+  return `${transferPhrase(debtor, via, creditor)} ${formatVnd(amount)}`;
 }
 
 /**
@@ -70,7 +72,7 @@ export function debtTransferNote(debtor: string, via: string, amount: Vnd, owner
 export function debtTransferDrafts(debtor: string, via: string, creditor: string, amount: Vnd, scope?: { debtorBills: readonly string[]; viaBills: readonly string[] }): PayDraft[] {
   const amt = roundVnd(amount);
   if (!(amt > 0) || !debtor || !via || !creditor || debtor === via || via === creditor || debtor === creditor) return [];
-  const note = debtTransferNote(debtor, via, amt);
+  const note = debtTransferNote(debtor, via, creditor, amt);
   const limit = (bills: readonly string[]) => (scope ? { lbl: MERGED_PAY_LABEL, bills: [...bills] } : {});
   return [
     { kind: DEBT_TRANSFER_KIND, led: 'bill', from: debtor, to: via, amt, note, ...limit(scope?.debtorBills ?? []) },
