@@ -29,15 +29,8 @@ describe('debtTimeline', () => {
     expect(rows[rows.length - 1].balance).toBe(ledger.loan + ledger.bill);
   });
 
-  it('lọc một sổ thì số dư tính riêng sổ đó', () => {
-    expect(debtTimeline(BILLS, PAYS, 'An', 'bill').map((r) => [r.title, r.balance])).toEqual([
-      ['Lẩu', 30_000],
-      ['Trả bill', 20_000],
-    ]);
+  it('gộp nợ là một dòng và không làm đổi tổng; người không có khoản nào thì rỗng', () => {
     expect(debtTimeline(BILLS, PAYS, 'Bình')).toEqual([]);
-  });
-
-  it('gộp nợ là một dòng: xem chung thì tổng không đổi, lọc một sổ thì thấy phần bị trừ', () => {
     const owe: Pay[] = [
       pay('v1', 1, '2025-10-01', 'Tôi', 'An', 100_000),
       pay('v2', 2, '2025-10-02', 'Tôi', 'An', 0),
@@ -47,6 +40,5 @@ describe('debtTimeline', () => {
     const bill: Bill = { id: 'B2', title: 'Trà', date: '2025-10-02', createdAt: 2, cat: 'food', people: [p('An', 60_000), p('Tôi', 0)] };
     const merged = debtTimeline([bill], owe, 'An').find((r) => r.title === 'Gộp nợ')!;
     expect(merged).toMatchObject({ change: 0, merged: 30_000, ledger: null, balance: 70_000 });
-    expect(debtTimeline([bill], owe, 'An', 'loan').map((r) => r.balance)).toEqual([100_000, 70_000]);
   });
 });

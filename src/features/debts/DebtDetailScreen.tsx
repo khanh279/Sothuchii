@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { KeyboardAwareScrollView } from '@/components/keyboard-aware-scroll';
 import { AppText } from '@/components/app-text';
-import { PrimaryButton, ScreenTitle, SecondaryButton, SectionHeader } from '@/components/design';
+import { PrimaryButton, ScreenTitle, SectionHeader } from '@/components/design';
 import { SvgIcon } from '@/components/svg-icon';
 import { DebtImageSheet } from '@/features/debts/DebtImageSheet';
 import { PersonPaidCard } from '@/features/debts/PaidStack';
@@ -171,11 +171,18 @@ export default function DebtDetailScreen() {
     body = (
       <PersonView
         corner={
-          netTone === 'get' && !selecting ? (
-            <Pressable accessibilityRole="button" accessibilityLabel="Nhắc nợ: tạo ảnh các khoản nợ" hitSlop={8} onPress={() => setImageOpen(true)} style={[styles.bell, { backgroundColor: colors.primarySoft }]}>
-              <SvgIcon name="bell" size={20} color={colors.primary} strokeWidth={2} />
-            </Pressable>
-          ) : undefined
+          selecting ? undefined : (
+            <View style={styles.corner}>
+              <Pressable accessibilityRole="button" accessibilityLabel="Diễn biến nợ" hitSlop={4} onPress={() => router.push({ pathname: '/cong-no/dien-bien', params: { name } })} style={[styles.bell, { backgroundColor: colors.primarySoft }]}>
+                <SvgIcon name="history" size={20} color={colors.primary} strokeWidth={2} />
+              </Pressable>
+              {netTone === 'get' && (
+                <Pressable accessibilityRole="button" accessibilityLabel="Nhắc nợ: tạo ảnh các khoản nợ" hitSlop={4} onPress={() => setImageOpen(true)} style={[styles.bell, { backgroundColor: colors.primarySoft }]}>
+                  <SvgIcon name="bell" size={20} color={colors.primary} strokeWidth={2} />
+                </Pressable>
+              )}
+            </View>
+          )
         }
         name={name}
         detail={detail!}
@@ -344,8 +351,6 @@ function PersonView({
 
       {!selection && <PersonPaidCard lists={lists} />}
 
-      {!selection && <SecondaryButton label="Diễn biến nợ" onPress={() => router.push({ pathname: '/cong-no/dien-bien', params: { name } })} />}
-
       {detail.history.length > 0 && (
         <View style={styles.history}>
           <SectionHeader title="Lịch sử gộp nợ" subtitle="Hoàn tác bằng cách bấm hai lần" />
@@ -462,6 +467,7 @@ const styles = StyleSheet.create({
   actionText: { fontSize: 14 },
   payBox: { marginTop: 14, gap: 8 },
   history: { marginTop: 8, gap: 6 },
+  corner: { flexDirection: 'row', gap: 8 },
   bell: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
   historyRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10, paddingHorizontal: 14, borderRadius: AppRadius.field },
   cancel: { minHeight: 36, paddingHorizontal: 8, justifyContent: 'center' },

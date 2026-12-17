@@ -37,6 +37,7 @@ export const Icons = {
   swapCircle: '<circle cx="12" cy="12" r="9"/><path d="M8 10h8M13.4 7.6 16 10M16 14H8M10.6 16.4 8 14"/>',
   list: '<path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/>',
   /** Nút "i": mô tả sản phẩm. */
+  history: '<path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.4"/><path d="M3.5 4v4.4h4.4"/><path d="M12 7.5V12l3 2"/>',
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6h.01"/>',
   /** Trái đất: chọn ngôn ngữ. */
   globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3Z"/>',

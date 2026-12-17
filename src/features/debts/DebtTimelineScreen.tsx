@@ -1,5 +1,5 @@
 import { Stack, useLocalSearchParams } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -10,16 +10,9 @@ import { AppRadius } from '@/constants/palette';
 import { debtTimeline, type TimelineRow, type TimelineTarget } from '@/domain/debtTimeline';
 import { useDebtData } from '@/features/debts/hooks';
 import { useColors } from '@/hooks/use-colors';
-import type { Ledger } from '@/types/pay';
 import { formatVnDate } from '@/utils/date';
 import { formatVnd } from '@/utils/format';
 import { router } from '@/utils/safe-router';
-
-const FILTERS: { key: Ledger | 'all'; label: string }[] = [
-  { key: 'all', label: 'Tất cả' },
-  { key: 'bill', label: 'Nợ bill' },
-  { key: 'loan', label: 'Nợ vay' },
-];
 
 /** "+30.000 ₫" / "−30.000 ₫" (dương = người kia nợ tôi thêm). */
 const signed = (value: number): string => `${value > 0 ? '+' : value < 0 ? '−' : ''}${formatVnd(Math.abs(value))}`;
@@ -39,8 +32,7 @@ export default function DebtTimelineScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const { bills, pays, loaded, error } = useDebtData();
-  const [filter, setFilter] = useState<Ledger | 'all'>('all');
-  const rows = useMemo(() => debtTimeline(bills, pays, name, filter === 'all' ? undefined : filter), [bills, pays, name, filter]);
+  const rows = useMemo(() => debtTimeline(bills, pays, name), [bills, pays, name]);
   const balance = rows.length ? rows[rows.length - 1].balance : 0;
   const toneOf = (value: number) => (value > 0 ? colors.success : value < 0 ? colors.danger : colors.muted);
 
@@ -65,23 +57,6 @@ export default function DebtTimelineScreen() {
           <AppText weight="display" color={toneOf(balance)} style={styles.amount}>
             {signed(balance)}
           </AppText>
-        </View>
-        <View style={styles.filters}>
-          {FILTERS.map((item) => {
-            const selected = item.key === filter;
-            return (
-              <Pressable
-                key={item.key}
-                accessibilityRole="button"
-                accessibilityState={{ selected }}
-                onPress={() => setFilter(item.key)}
-                style={[styles.chip, { backgroundColor: selected ? colors.primary : colors.surface, borderColor: selected ? colors.primary : colors.line }]}>
-                <AppText weight="semibold" color={selected ? colors.primaryInk : colors.ink} style={styles.sub}>
-                  {item.label}
-                </AppText>
-              </Pressable>
-            );
-          })}
         </View>
         {days.length === 0 ? (
           <Panel>
@@ -144,8 +119,6 @@ const styles = StyleSheet.create({
   loading: { marginTop: 48 },
   total: { borderRadius: AppRadius.card, padding: 16, gap: 2 },
   amount: { fontSize: 28, lineHeight: 36 },
-  filters: { flexDirection: 'row', gap: 8 },
-  chip: { borderWidth: 1, borderRadius: AppRadius.pill, paddingHorizontal: 14, paddingVertical: 7 },
   day: { gap: 6 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 },
   right: { alignItems: 'flex-end', flexShrink: 0 },

@@ -1,7 +1,7 @@
 /**
  * "Diễn biến nợ" với một người (hàm thuần, chỉ ĐỌC): mọi việc làm số nợ giữa "Tôi" và người đó thay đổi, theo thời gian, kèm số dư sau mỗi dòng.
  * Dùng đúng các biến động của sổ nợ (`debtEvents`) nên dòng mới nhất luôn khớp số dư ở trang Chi tiết nợ. Dấu: dương = người đó nợ tôi.
- * Xem cả hai sổ thì số dư gộp chung; lọc một sổ thì số dư tính riêng sổ đó.
+ * Số dư gộp chung cả nợ vay và nợ bill.
  */
 
 import { debtEvents, loanRepaymentIds } from '@/domain/ledger';
@@ -23,7 +23,7 @@ export interface TimelineRow {
   sub: string;
   /** Sổ của dòng; null khi một dòng gộp nợ đụng cả hai sổ. */
   ledger: Ledger | null;
-  /** Thay đổi của số nợ (gộp nợ ở chế độ xem chung bằng 0). */
+  /** Thay đổi của số nợ (gộp nợ chỉ cấn trừ hai sổ nên bằng 0). */
   change: Vnd;
   /** Số dư ngay sau dòng này. */
   balance: Vnd;
@@ -49,14 +49,14 @@ function describe(event: DebtEvent, repaid: ReadonlySet<string>): Pick<TimelineR
   return { title, sub: realNote(pay.note), target: { type: 'pay', id: pay.id } };
 }
 
-/** Các dòng diễn biến với `name`, CŨ NHẤT trước. `ledger` = chỉ một sổ. */
-export function debtTimeline(bills: readonly Bill[], pays: readonly Pay[], name: string, ledger?: Ledger): TimelineRow[] {
+/** Các dòng diễn biến với `name`, CŨ NHẤT trước. */
+export function debtTimeline(bills: readonly Bill[], pays: readonly Pay[], name: string): TimelineRow[] {
   const who = name.trim();
   const repaid = loanRepaymentIds(pays);
   const rows: Omit<TimelineRow, 'balance'>[] = [];
   const merges = new Map<string, Omit<TimelineRow, 'balance'>>();
   for (const event of debtEvents(bills, pays)) {
-    if (event.who !== who || (ledger && event.led !== ledger)) continue;
+    if (event.who !== who) continue;
     const date = event.d;
     if (event.k === 'bt') {
       // Một lần gộp nợ là hai khoản (mỗi sổ một) cùng nhóm: hiện một dòng.
