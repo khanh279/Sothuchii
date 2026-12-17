@@ -410,7 +410,7 @@ export function SegmentedControl<T extends string>({ options, value, onChange }:
 export function ChipRow<T extends string>({ options, value, onChange }: { options: readonly { value: T; label: string }[]; value: T; onChange: (value: T) => void }) {
   const colors = useColors();
   return (
-    <ScrollView overScrollMode="never" horizontal showsHorizontalScrollIndicator={false} style={styles.chipScroll} contentContainerStyle={styles.chipContent} keyboardShouldPersistTaps="handled">
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipScroll} contentContainerStyle={styles.chipContent} keyboardShouldPersistTaps="handled">
       {options.map((option) => {
         const selected = option.value === value;
         return (

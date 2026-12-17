@@ -31,7 +31,7 @@ export default function SharedBillScreen() {
     <View style={[styles.screen, { backgroundColor: colors.bg }]}>
       <Stack.Screen options={{ title: 'Xem bill', headerShown: false }} />
       <ScreenTitle title={bill?.title || 'Xem bill'} topInset={insets.top} />
-      <ScrollView overScrollMode="never" contentContainerStyle={[styles.content, { paddingBottom: 24 + insets.bottom }]}>
+      <ScrollView contentContainerStyle={[styles.content, { paddingBottom: 24 + insets.bottom }]}>
         {!bill || !split ? (
           <View style={[styles.card, { backgroundColor: colors.surface }]}>
             <AppText weight="semibold" style={styles.title}>

@@ -545,7 +545,7 @@ function PickStep({
   }
   return (
     <StepCard title="Thanh toán một phần" message={message} problem={problem} busy={busy} onConfirm={() => onSubmit(picked, typed)} footer={receiveQr && <ReceiveQrInline qr={receiveQr} amount={typed} />}>
-      <ScrollView overScrollMode="never" style={styles.pickList} keyboardShouldPersistTaps="handled">
+      <ScrollView style={styles.pickList} keyboardShouldPersistTaps="handled">
         {items.map((item) => (
           <Pressable key={item.key} accessibilityRole="button" accessibilityLabel={`${item.title} ${formatVnd(item.amount)}`} onPress={() => toggle(item.key)} style={styles.pickRow}>
             <CheckSlot active checked={keys.has(item.key)} label={item.title} onToggle={() => toggle(item.key)} />
@@ -647,7 +647,7 @@ function AllocateStep({
       busy={busy}
       onConfirm={() => (full ? onSubmit(parts) : onProblem(`Chọn thêm khoản, còn ${formatVnd(amount - sum)} chưa phân bổ.`))}
       footer={receiveQr && <ReceiveQrInline qr={receiveQr} amount={amount} />}>
-      <ScrollView overScrollMode="never" style={styles.pickList} keyboardShouldPersistTaps="handled">
+      <ScrollView style={styles.pickList} keyboardShouldPersistTaps="handled">
         {items.map((item) => {
           const checked = keys.includes(item.key);
           const paid = parts.find((part) => part.key === item.key)?.amount ?? 0;

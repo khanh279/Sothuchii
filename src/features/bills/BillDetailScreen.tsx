@@ -102,7 +102,7 @@ export default function BillDetailScreen() {
   else if (!split) body = null;
   else {
     body = (
-      <ScrollView overScrollMode="never" contentContainerStyle={[styles.content, { paddingBottom: 24 + insets.bottom + (canPay ? PAY_ACTION_BAR_CLEARANCE : 0) }]}>
+      <ScrollView contentContainerStyle={[styles.content, { paddingBottom: 24 + insets.bottom + (canPay ? PAY_ACTION_BAR_CLEARANCE : 0) }]}>
         <View>
         {/* Khung được chụp khi Lưu ảnh / Chia sẻ: nền trang ở góc bo để ảnh không có góc trong suốt. */}
         <View ref={shotRef} collapsable={false} style={{ backgroundColor: colors.bg }}>
