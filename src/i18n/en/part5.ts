@@ -2,8 +2,9 @@ import type { Dictionary } from '@/i18n/translate';
 
 /** Tiếng Anh — nhóm 5: các chuỗi ghép phát hiện khi chạy thử giao diện (nhãn trạng thái, tiêu đề ghép từ hằng số…). */
 export const part5: Dictionary = {
-  'Diễn biến nợ': 'Debt history',
-  'Diễn biến nợ {0}': 'Debt history · {0}',
+  'Quay lại': 'Back',
+  'Lịch sử nợ': 'Debt history',
+  'Lịch sử nợ {0}': 'Debt history · {0}',
   'Cấn trừ nợ vay và nợ bill': 'Offsets loan and bill debt',
   'Chưa có khoản nợ nào': 'No debt records yet',
   'Không còn nợ': 'Nothing owed',

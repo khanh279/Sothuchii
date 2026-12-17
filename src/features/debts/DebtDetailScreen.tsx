@@ -173,7 +173,7 @@ export default function DebtDetailScreen() {
         corner={
           selecting ? undefined : (
             <View style={styles.corner}>
-              <Pressable accessibilityRole="button" accessibilityLabel="Diễn biến nợ" hitSlop={4} onPress={() => router.push({ pathname: '/cong-no/dien-bien', params: { name } })} style={[styles.bell, { backgroundColor: colors.primarySoft }]}>
+              <Pressable accessibilityRole="button" accessibilityLabel="Lịch sử nợ" hitSlop={4} onPress={() => router.push({ pathname: '/cong-no/dien-bien', params: { name } })} style={[styles.bell, { backgroundColor: colors.primarySoft }]}>
                 <SvgIcon name="history" size={20} color={colors.primary} strokeWidth={2} />
               </Pressable>
               {netTone === 'get' && (

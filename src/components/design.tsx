@@ -1,4 +1,5 @@
 import { useEffect, type ReactNode } from 'react';
+import { router, useNavigation } from 'expo-router';
 import { Modal, Pressable, ScrollView, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { AppText } from '@/components/app-text';
@@ -29,13 +30,31 @@ export function useToneColor() {
 
 // ───────────────────────── Tiêu đề màn hình gốc ─────────────────────────
 
-/** Tiêu đề lớn của một trang gốc (tab), kèm khoảng đệm theo vùng an toàn phía trên. */
-export function ScreenTitle({ title, topInset = 0, right, afterTitle }: { title: string; topInset?: number; right?: ReactNode; afterTitle?: ReactNode }) {
+/**
+ * Tiêu đề lớn của một trang, kèm khoảng đệm theo vùng an toàn phía trên. Trang mở chồng lên (vuốt để quay lại được) có thêm nút "<"
+ * bên trái tiêu đề; tab gốc thì không. `back={false}` cho lớp phủ đã có nút đóng riêng.
+ */
+export function ScreenTitle({ title, topInset = 0, right, afterTitle, back = true }: { title: string; topInset?: number; right?: ReactNode; afterTitle?: ReactNode; back?: boolean }) {
+  const colors = useColors();
+  const navigation = useNavigation();
+  const showBack = back && navigation.getState()?.type === 'stack';
   return (
     <View style={[styles.screenTitleWrap, { paddingTop: PageLayout.titleTop + topInset }]}>
       <View style={styles.screenTitleRow}>
-        <View style={styles.screenTitleLeft}>
-          <AppText weight="display" style={[styles.screenTitle, { flexShrink: 0 }]} numberOfLines={1} accessibilityRole="header">
+        <View style={[styles.screenTitleLeft, !afterTitle && styles.shrink]}>
+          {showBack && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Quay lại"
+              hitSlop={10}
+              // Mở thẳng trang này (không có trang trước) thì về Tổng quan.
+              onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
+              style={({ pressed }) => [styles.titleBack, pressStyle(pressed, false)]}
+            >
+              <SvgIcon name="chevronLeft" size={24} color={colors.ink} strokeWidth={1.8} />
+            </Pressable>
+          )}
+          <AppText weight="display" style={[styles.screenTitle, { flexShrink: afterTitle ? 0 : 1 }]} numberOfLines={1} accessibilityRole="header">
             {title}
           </AppText>
           {afterTitle}
@@ -544,8 +563,10 @@ const styles = StyleSheet.create({
   screenTitleWrap: { paddingHorizontal: PageLayout.paddingX, paddingBottom: PageLayout.titleBottom },
   /** Hàng cao cố định (bằng nút "+"), nên tiêu đề không nhảy dù tab có hay chưa có nút thao tác. */
   /** Tiêu đề và nút đặt ngay sau tiêu đề (nếu có), nằm sát nhau bên trái. */
+  titleBack: { width: 24, height: 32, marginLeft: -7, marginRight: -8, alignItems: 'center', justifyContent: 'center' },
   screenTitleLeft: { flexDirection: 'row', alignItems: 'center', gap: 10, flexShrink: 0 },
-  screenTitleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: PageLayout.titleRowHeight },
+  shrink: { flexShrink: 1, minWidth: 0 },
+  screenTitleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6, minHeight: PageLayout.titleRowHeight },
   screenTitle: { fontSize: 26, lineHeight: 32, letterSpacing: -0.4 },
   modalHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   modalTitle: { flex: 1, fontSize: 18, lineHeight: 26 },

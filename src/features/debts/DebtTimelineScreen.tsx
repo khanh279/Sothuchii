@@ -24,7 +24,7 @@ function open(target: TimelineTarget) {
 }
 
 /**
- * "Diễn biến nợ" với một người (tham số route `name`, mở từ trang Chi tiết nợ): mọi việc làm số nợ thay đổi, MỚI NHẤT trên cùng, mỗi dòng ghi thay đổi và số dư sau đó.
+ * "Lịch sử nợ" với một người (tham số route `name`, mở từ trang Chi tiết nợ): mọi việc làm số nợ thay đổi, MỚI NHẤT trên cùng, mỗi dòng ghi thay đổi và số dư sau đó.
  * Chỉ xem; chạm một dòng mở bill, giao dịch hoặc lần chuyển nợ tương ứng.
  */
 export default function DebtTimelineScreen() {
@@ -105,8 +105,8 @@ export default function DebtTimelineScreen() {
 
   return (
     <View style={[styles.screen, { backgroundColor: colors.bg }]}>
-      <Stack.Screen options={{ title: 'Diễn biến nợ', headerShown: false }} />
-      <ScreenTitle title={`Diễn biến nợ ${name}`} topInset={insets.top} />
+      <Stack.Screen options={{ title: 'Lịch sử nợ', headerShown: false }} />
+      <ScreenTitle title={`Lịch sử nợ ${name}`} topInset={insets.top} />
       {body}
     </View>
   );

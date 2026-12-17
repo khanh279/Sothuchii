@@ -1,5 +1,5 @@
 /**
- * "Diễn biến nợ" với một người (hàm thuần, chỉ ĐỌC): mọi việc làm số nợ giữa "Tôi" và người đó thay đổi, theo thời gian, kèm số dư sau mỗi dòng.
+ * "Lịch sử nợ" với một người (hàm thuần, chỉ ĐỌC): mọi việc làm số nợ giữa "Tôi" và người đó thay đổi, theo thời gian, kèm số dư sau mỗi dòng.
  * Dùng đúng các biến động của sổ nợ (`debtEvents`) nên dòng mới nhất luôn khớp số dư ở trang Chi tiết nợ. Dấu: dương = người đó nợ tôi.
  * Số dư gộp chung cả nợ vay và nợ bill.
  */

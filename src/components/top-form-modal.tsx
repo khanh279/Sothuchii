@@ -31,6 +31,7 @@ export function TopFormModal({ title, onClose, children }: Props) {
       <ModalPresence />
       <View style={[styles.screen, { backgroundColor: colors.bg }]}>
         <ScreenTitle
+          back={false}
           title={title}
           topInset={insets.top}
           right={
