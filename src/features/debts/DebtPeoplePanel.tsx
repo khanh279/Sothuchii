@@ -2,11 +2,15 @@ import { useMemo } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/components/app-text';
+import type { PayPart } from '@/domain/splitPayment';
 import { PaymentPanel, type PayChoice } from '@/components/payment-panel';
 import type { ReceiveQr } from '@/components/receive-qr-sheet';
 import { AppRadius } from '@/constants/palette';
-import { recordDebtPaymentSynced } from '@/data/payService';
+import { recordDebtPaymentSynced, recordPickedPartsSynced } from '@/data/payService';
 import { BILL_OWNER_NAME } from '@/domain/bills';
+import { usePersonDebtLists } from '@/features/debts/DebtBreakdown';
+import { billPayItems } from '@/features/bills/BillItemsList';
+import { loanPayItems } from '@/features/debts/payItems';
 import { buildDebtDetail } from '@/domain/debtDetail';
 import { buildDebtOverview } from '@/domain/debtOverview';
 import type { DebtPayOption } from '@/domain/debtPay';
@@ -86,11 +90,17 @@ export function debtPaySummary(detail: ReturnType<typeof buildDebtDetail>, name:
 export function DebtPaymentPanel({ name, bills, pays, period, onSelectItems, receiveQr, onDone, onPaid, onFailure }: PanelProps) {
   const detail = useMemo(() => buildDebtDetail(bills, pays, name, period), [bills, pays, name, period]);
   const summary = debtPaySummary(detail, name);
+  const lists = usePersonDebtLists(bills, pays, name);
   if (!summary) return null;
+  // Khoản tích chọn của "Thanh toán một phần": nợ bill và nợ vay CÙNG chiều với số đang thanh toán. Khoá có tiền tố để tách lại khi ghi.
+  const billItems = lists.pair && (lists.pair.to === BILL_OWNER_NAME) === summary.receiving ? billPayItems(lists.billItems) : [];
+  const loanViews = detail.loan > 0 === summary.receiving ? lists.loanList : [];
+  const items = [...billItems.map((item) => ({ ...item, key: `bill:${item.key}` })), ...loanPayItems(loanViews).map((item) => ({ ...item, key: `loan:${item.key}` }))];
   const choices: PayChoice[] = [
     { id: 'all', label: 'Thanh toán toàn bộ', amount: summary.total },
     { id: 'partial', label: 'Thanh toán một phần', max: null, placeholder: 'Nhập số tiền' },
   ];
+  const pick = (parts: readonly PayPart[], prefix: string) => parts.filter((part) => part.key.startsWith(prefix)).map((part) => ({ key: part.key.slice(prefix.length), amount: part.amount }));
   return (
     <PaymentPanel
       remaining={summary.total}
@@ -99,6 +109,15 @@ export function DebtPaymentPanel({ name, bills, pays, period, onSelectItems, rec
       receiver={summary.receiver}
       onSelectItems={onSelectItems}
       receiveQr={receiveQr}
+      items={items}
+      onPayParts={async (parts) => {
+        const loan = pick(parts, 'loan:');
+        const result = await recordPickedPartsSynced({
+          bill: lists.pair ? { from: lists.pair.from, to: lists.pair.to, parts: pick(parts, 'bill:') } : undefined,
+          loan: { name, parts: loan, titles: loan.map((part) => lists.loanList.find((view) => view.line.id === part.key)?.line.title ?? '') },
+        });
+        await onPaid(result.value.message);
+      }}
       onPay={async (amount, id) => {
         const option = id as DebtPayOption;
         const result = await recordDebtPaymentSynced(name, option, option === 'partial' ? amount : undefined);

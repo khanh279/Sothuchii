@@ -7,9 +7,12 @@ import { PaymentSheet } from '@/components/payment-sheet';
 import { SheetFrame, SheetHeader, useSheetClose } from '@/components/sheet-frame';
 import { SvgIcon } from '@/components/svg-icon';
 import { useToast } from '@/components/toast';
-import { recordMergedPaymentSynced } from '@/data/payService';
+import { recordMergedPaymentSynced, recordPickedPartsSynced } from '@/data/payService';
 import { debtTransferOptions } from '@/domain/billDebtTransfer';
-import type { BillPair } from '@/domain/billPairs';
+import { buildBillPairItems, type BillPair } from '@/domain/billPairs';
+import { billPayItems } from '@/features/bills/BillItemsList';
+import type { Bill } from '@/types/bill';
+import type { Pay } from '@/types/pay';
 import { DebtTransferSheet } from '@/features/bills/DebtTransferSheet';
 import { TransferAmountText } from '@/features/bills/TransferAmountText';
 import { TransferNames } from '@/features/bills/TransferNames';
@@ -21,6 +24,9 @@ import { AppText } from '@/components/app-text';
 interface Props {
   /** Các bill làm phạm vi thanh toán (một bill ở chi tiết bill, nhiều bill ở bill gộp). */
   billIds: readonly string[];
+  /** Dữ liệu để liệt kê các khoản tích chọn khi "Thanh toán một phần". */
+  bills: readonly Bill[];
+  pays: readonly Pay[];
   /** Các cặp còn phải thanh toán trong phạm vi đó (`buildBillPairsFor`). */
   pairs: readonly BillPair[];
   /** Dòng phạm vi dưới số tiền ở bảng thanh toán (ví dụ "Gộp 3 bill"); bỏ trống = không hiện. */
@@ -35,7 +41,7 @@ interface Props {
  * Luồng thanh toán dùng chung cho chi tiết bill và bill gộp: nút Thanh toán cố định ở đáy trang; luôn mở bảng "Chọn khoản thanh toán" trước (kể cả chỉ còn một khoản),
  * chọn một khoản thì mở bảng thanh toán (toàn bộ / một phần). Ghi bằng `recordMergedPaymentSynced`: khoản trả CHỈ trừ vào các khoản của đúng cặp trong `billIds`, bill cũ trước, bill mới sau; số còn phải trả tính lại ngay lúc ghi nên không ghi quá.
  */
-export function BillPayFlow({ billIds, pairs, scope, visible, reload }: Props) {
+export function BillPayFlow({ billIds, bills, pays, pairs, scope, visible, reload }: Props) {
   const toast = useToast();
   const [chooseOpen, setChooseOpen] = useState(false);
   const [payKey, setPayKey] = useState<string | null>(null);
@@ -59,6 +65,12 @@ export function BillPayFlow({ billIds, pairs, scope, visible, reload }: Props) {
             remaining={payPair.remaining}
             payer={payPair.from}
             receiver={payPair.to}
+            items={billPayItems(buildBillPairItems(bills, pays, payPair))}
+            onPayParts={async (parts) => {
+              const result = await recordPickedPartsSynced({ bill: { from: payPair.from, to: payPair.to, parts } });
+              if (result.value.message) toast.show(result.value.message);
+              await reload();
+            }}
             onPay={async (amount) => {
               const result = await recordMergedPaymentSynced(payPair.from, payPair.to, billIds, amount);
               if (result.value.message) toast.show(result.value.message);

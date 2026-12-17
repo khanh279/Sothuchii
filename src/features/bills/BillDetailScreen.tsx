@@ -205,7 +205,7 @@ export default function BillDetailScreen() {
       <Stack.Screen options={{ title: 'Chi tiết bill', headerShown: false }} />
       <ScreenTitle title="Chi tiết bill" topInset={insets.top} />
       {body}
-      {bill && <BillPayFlow billIds={scope} pairs={pairs} visible={canPay} reload={reload} />}
+      {bill && <BillPayFlow billIds={scope} bills={bills} pays={pays} pairs={pairs} visible={canPay} reload={reload} />}
     </View>
   );
 }

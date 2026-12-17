@@ -4,11 +4,11 @@ import Svg, { Path } from 'react-native-svg';
 
 import { AppText } from '@/components/app-text';
 import { EmptyState, SectionCard } from '@/components/design';
-import { PaymentPanel } from '@/components/payment-panel';
+import { PaymentPanel, type PayItem } from '@/components/payment-panel';
 import type { ReceiveQr } from '@/components/receive-qr-sheet';
 import { SelectableCard } from '@/components/selectable-card';
 import { SvgIcon } from '@/components/svg-icon';
-import { recordBillPairPaymentSynced } from '@/data/payService';
+import { recordBillPairPaymentSynced, recordPickedPartsSynced } from '@/data/payService';
 import { BILL_OWNER_NAME } from '@/domain/bills';
 import type { BillPair } from '@/domain/billPairs';
 import { buildBillOverviewCard } from '@/domain/billHistory';
@@ -203,6 +203,8 @@ interface PanelProps {
   onFailure: (message: string) => void;
   /** Có thì tờ thanh toán có thêm nút "Chọn các khoản thanh toán" (trang vào chế độ tích chọn). */
   onSelectItems?: () => void;
+  /** Các khoản tích chọn của "Thanh toán một phần". */
+  items: readonly PayItem[];
   /** Người kia trả tiền cho mình: thẻ xác nhận có nút "Mã QR nhận tiền". */
   receiveQr?: ReceiveQr;
 }
@@ -211,7 +213,7 @@ interface PanelProps {
  * Bảng thanh toán của một cặp trên trang Thanh toán bill (thẻ tổng nằm ở trang): dùng lại
  * `PaymentPanel` (tờ đáy hai nút Thanh toán toàn bộ / một phần, rồi thẻ xác nhận / nhập số). Ghi bằng `recordBillPairPaymentSynced`, tính lại số còn lại lúc ghi.
  */
-export function BillPaymentPanel({ pair, period, onSelectItems, receiveQr, onPaid, onDone, onFailure }: PanelProps) {
+export function BillPaymentPanel({ pair, period, onSelectItems, items, receiveQr, onPaid, onDone, onFailure }: PanelProps) {
   return (
     <>
       <PaymentPanel
@@ -220,6 +222,11 @@ export function BillPaymentPanel({ pair, period, onSelectItems, receiveQr, onPai
         receiver={pair.to}
         onSelectItems={onSelectItems}
         receiveQr={receiveQr}
+        items={items}
+        onPayParts={async (parts) => {
+          const result = await recordPickedPartsSynced({ bill: { from: pair.from, to: pair.to, parts } });
+          await onPaid(result.value.message);
+        }}
         onPay={async (amount) => {
           const result = await recordBillPairPaymentSynced(pair.from, pair.to, period, amount);
           await onPaid(result.value.message);

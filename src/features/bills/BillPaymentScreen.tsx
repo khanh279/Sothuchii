@@ -21,7 +21,7 @@ import { buildBillPairItems, buildBillPairs, findBillPair } from '@/domain/billP
 import { BILL_OWNER_NAME } from '@/domain/bills';
 import { periodTitle } from '@/domain/expenses';
 import type { Period } from '@/types/expense';
-import { BillItemsList, signOf } from '@/features/bills/BillItemsList';
+import { BillItemsList, billPayItems, signOf } from '@/features/bills/BillItemsList';
 import { BillPaymentPanel } from '@/features/bills/BillPairsPanel';
 import { PaidStack, useHiddenPaid } from '@/features/debts/PaidStack';
 import { describeDebtError, useDebtData } from '@/features/debts/hooks';
@@ -185,6 +185,7 @@ export default function BillPaymentScreen() {
             pair={pair}
             period={period}
             onSelectItems={() => setSelecting(true)}
+            items={billPayItems(items)}
             receiveQr={receiveQr}
             onPaid={async (message) => {
               if (message) toast.show(message);

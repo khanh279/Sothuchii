@@ -14,10 +14,11 @@ import { PayPageFrame } from '@/components/pay-page-frame';
 import { useToast } from '@/components/toast';
 import { PageLayout } from '@/constants/layout';
 import { PayInputError } from '@/data/payRepository';
-import { recordPaymentSynced } from '@/data/payService';
+import { recordPaymentSynced, recordPickedPartsSynced } from '@/data/payService';
 import { pickedNote, summarizePicked } from '@/domain/pickedPayment';
 import { DEBT_ZERO, debtEvents, loanLines, personLedger } from '@/domain/ledger';
 import { isOwedLoan, loanKey, loanLineViews, paidLoanViews } from '@/domain/loanAllocation';
+import { loanPayItems } from '@/features/debts/payItems';
 import { describeDebtError, useDebtData } from '@/features/debts/hooks';
 import { LoanLinesList } from '@/features/debts/LoanLinesList';
 import { PaidStack, useHiddenPaid } from '@/features/debts/PaidStack';
@@ -193,6 +194,13 @@ export default function LoanDebtScreen() {
             note="Chỉ trừ vào nợ vay, không đụng tới nợ bill."
             onSelectItems={() => setSelecting(true)}
             receiveQr={receiveQr}
+            items={loanPayItems(detail?.views ?? [])}
+            onPayParts={async (parts) => {
+              const titles = parts.map((part) => detail?.views.find((view) => view.line.id === part.key)?.line.title ?? '');
+              const result = await recordPickedPartsSynced({ loan: { name, parts, titles } });
+              if (result.value.message) toast.show(result.value.message);
+              await reload();
+            }}
             onPay={async (amount) => {
               const result = await recordPaymentSynced(name, 'loan', amount);
               if (result.value.message) toast.show(result.value.message);

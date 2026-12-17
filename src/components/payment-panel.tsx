@@ -1,9 +1,10 @@
 import { useRef, useState, type ReactNode } from 'react';
-import { Keyboard, Pressable, StyleSheet, View } from 'react-native';
+import { Keyboard, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/components/app-text';
 import { pressStyle } from '@/components/press-feedback';
 import { tapHaptic } from '@/utils/haptics';
+import { CheckSlot } from '@/components/check-slot';
 import { PrimaryButton, SecondaryButton } from '@/components/design';
 import { MoneyTextInput } from '@/components/money-input';
 import { PaymentSummary, usePaymentSheet } from '@/components/payment-sheet';
@@ -11,6 +12,7 @@ import { ReceiveQrInline, type ReceiveQr } from '@/components/receive-qr-sheet';
 import { SheetFrame, SheetHeader, useSheetClose } from '@/components/sheet-frame';
 import { AppFonts } from '@/constants/fonts';
 import { PayInputError } from '@/data/payRepository';
+import { splitLargestFirst, type PayPart } from '@/domain/splitPayment';
 import { useColors } from '@/hooks/use-colors';
 import { formatVnd } from '@/utils/format';
 import { roundVnd } from '@/domain/money';
@@ -36,11 +38,25 @@ export interface PayChoice {
   placeholder?: string;
 }
 
+/** Một khoản tích chọn được ở bước "Thanh toán một phần": `amount` là số còn phải trả của khoản đó. */
+export interface PayItem {
+  key: string;
+  title: string;
+  sub?: string;
+  amount: number;
+}
+
 interface Props {
   /** Số còn phải thanh toán (ĐỒNG); toàn bộ / một phần mặc định bị chặn ở mức này. */
   remaining: number;
   /** Các lựa chọn thanh toán; bỏ trống = Toàn bộ (trả đúng `remaining`) và Một phần. Chỉ lấy lựa chọn có `amount` đầu tiên làm "toàn bộ" và lựa chọn không có `amount` đầu tiên làm "một phần". */
   choices?: readonly PayChoice[];
+  /**
+   * Có (kèm `onPayParts`) thì "Thanh toán một phần" là danh sách TÍCH CHỌN khoản rồi nhập số (không quá tổng đã tích); số tiền trả khoản lớn nhất trước (`splitLargestFirst`).
+   */
+  items?: readonly PayItem[];
+  /** Ghi các phần đã chia theo khoản (`key` của `items`, lớn trước). */
+  onPayParts?: (parts: PayPart[]) => Promise<void>;
   /** Người trả / người nhận, hiện trong các thẻ xác nhận (ví dụ "Tôi trả An"). */
   payer: string;
   receiver: string;
@@ -74,7 +90,7 @@ type Step = { kind: 'confirm'; amount: number; id: string } | { kind: 'partial' 
  * Việc ghi giao dịch và cách phân bổ do `onPay` của từng nghiệp vụ quyết định. Chống ghi trùng: khi đang ghi thì bỏ qua mọi lần bấm xác nhận thêm
  * (khoá bằng ref nên không phụ thuộc lần render). Ghi xong thì `onDone` (nơi dùng gỡ mọi tờ ngay).
  */
-export function PaymentPanel({ remaining, choices, payer, receiver, note, warning, onSelectItems, receiveQr, onPay, onDone, onFailure }: Props) {
+export function PaymentPanel({ remaining, choices, payer, receiver, note, warning, onSelectItems, items, onPayParts, receiveQr, onPay, onDone, onFailure }: Props) {
   const colors = useColors();
   const sheet = usePaymentSheet();
   const [step, setStep] = useState<Step | null>(null);
@@ -93,12 +109,13 @@ export function PaymentPanel({ remaining, choices, payer, receiver, note, warnin
   const partialMax = partial ? (partial.max === undefined ? remaining : partial.max) : remaining;
 
   /** Ghi một khoản; thành công thì `onDone`, số không hợp lệ thì báo ngay trong bước, lỗi khác thì bỏ bước và giao `onFailure`. */
-  async function run(amount: number, id: string): Promise<boolean> {
+  async function run(amount: number, id: string, parts?: PayPart[]): Promise<boolean> {
     if (inFlight.current) return false;
     inFlight.current = true;
     setBusy(true);
     try {
-      await onPay(amount, id);
+      if (parts && onPayParts) await onPayParts(parts);
+      else await onPay(amount, id);
       onDone();
       return true;
     } catch (e) {
@@ -125,6 +142,24 @@ export function PaymentPanel({ remaining, choices, payer, receiver, note, warnin
     setProblem('');
     Keyboard.dismiss();
     void run(check.amount, partial.id);
+  }
+
+  /** Thanh toán một phần theo khoản đã tích: số nhập không quá tổng đã tích (và không quá số còn phải trả), chia cho khoản lớn trước. */
+  function submitPicked(picked: readonly PayItem[], typed: number) {
+    if (!partial) return;
+    if (picked.length === 0) {
+      setProblem('Chọn khoản cần thanh toán.');
+      return;
+    }
+    const sum = picked.reduce((total, item) => total + item.amount, 0);
+    const check = checkAmount(partialMax === null ? sum : Math.min(sum, partialMax), typed);
+    if (!check.ok) {
+      setProblem(check.message);
+      return;
+    }
+    setProblem('');
+    Keyboard.dismiss();
+    void run(check.amount, partial.id, splitLargestFirst(picked, check.amount));
   }
 
   /** Chọn một nút: trong tờ nổi thì tờ đáy trượt xuống (nền đứng yên) rồi mới mở tờ bước; ngoài tờ nổi mở thẳng tờ bước. */
@@ -165,6 +200,8 @@ export function PaymentPanel({ remaining, choices, payer, receiver, note, warnin
         )}
       </StepCard>
     );
+  } else if (step?.kind === 'partial' && partial && items && items.length > 0 && onPayParts) {
+    stepSheet = <PickStep message={message} items={items} problem={problem} busy={busy} receiveQr={receiveQr} onEdit={() => setProblem('')} onSubmit={submitPicked} />;
   } else if (step?.kind === 'partial' && partial) {
     stepSheet = (
       <PartialStep message={message} placeholder={partial.placeholder ?? 'Nhập số tiền'} problem={problem} busy={busy} receiveQr={receiveQr} onEdit={() => setProblem('')} onSubmit={submitPartial} />
@@ -394,7 +431,86 @@ function PartialStep({
   );
 }
 
+/** Bước "Thanh toán một phần" theo khoản: tích các khoản cần trả, nhập số tiền (không quá tổng đã tích), khoản lớn nhất được trả hết trước. Chỉ có một khoản thì tích sẵn. */
+function PickStep({
+  message,
+  items,
+  problem,
+  busy,
+  receiveQr,
+  onEdit,
+  onSubmit,
+}: {
+  message: string;
+  items: readonly PayItem[];
+  problem: string;
+  busy: boolean;
+  receiveQr?: ReceiveQr;
+  onEdit: () => void;
+  onSubmit: (picked: readonly PayItem[], typed: number) => void;
+}) {
+  const colors = useColors();
+  const [keys, setKeys] = useState<ReadonlySet<string>>(() => new Set(items.length === 1 ? [items[0].key] : []));
+  const [typed, setTyped] = useState(0);
+  const picked = items.filter((item) => keys.has(item.key));
+  const sum = picked.reduce((total, item) => total + item.amount, 0);
+  function toggle(key: string) {
+    setKeys((current) => {
+      const next = new Set(current);
+      if (!next.delete(key)) next.add(key);
+      return next;
+    });
+    if (problem) onEdit();
+  }
+  return (
+    <StepCard title="Thanh toán một phần" message={message} problem={problem} busy={busy} onConfirm={() => onSubmit(picked, typed)} footer={receiveQr && <ReceiveQrInline qr={receiveQr} amount={typed} />}>
+      <ScrollView style={styles.pickList} keyboardShouldPersistTaps="handled">
+        {items.map((item) => (
+          <Pressable key={item.key} accessibilityRole="button" accessibilityLabel={`${item.title} ${formatVnd(item.amount)}`} onPress={() => toggle(item.key)} style={styles.pickRow}>
+            <CheckSlot active checked={keys.has(item.key)} label={item.title} onToggle={() => toggle(item.key)} />
+            <View style={styles.flex}>
+              <AppText weight="medium" style={styles.pickTitle} numberOfLines={1}>
+                {item.title}
+              </AppText>
+              {!!item.sub && (
+                <AppText color={colors.muted} style={styles.stepNote} numberOfLines={1}>
+                  {item.sub}
+                </AppText>
+              )}
+            </View>
+            <AppText weight="semibold" style={styles.pickTitle}>
+              {formatVnd(item.amount)}
+            </AppText>
+          </Pressable>
+        ))}
+      </ScrollView>
+      <View style={styles.inputWrap}>
+        <MoneyTextInput
+          value={typed}
+          onChangeValue={(value) => {
+            setTyped(value);
+            if (problem) onEdit();
+          }}
+          placeholder="Nhập số tiền"
+          placeholderTextColor={colors.muted}
+          accessibilityLabel="Số tiền thanh toán"
+          style={[styles.input, { backgroundColor: colors.bg, borderColor: problem ? colors.danger : colors.line, color: colors.ink, fontFamily: AppFonts.bold }]}
+        />
+        <AppText color={colors.muted} style={styles.suffix} pointerEvents="none">
+          ₫
+        </AppText>
+      </View>
+      <AppText color={colors.muted} style={styles.stepNote}>
+        {`Đã chọn ${formatVnd(sum)} · trả khoản lớn trước`}
+      </AppText>
+    </StepCard>
+  );
+}
+
 const styles = StyleSheet.create({
+  pickList: { maxHeight: 220, alignSelf: 'stretch' },
+  pickRow: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44 },
+  pickTitle: { fontSize: 14.5, lineHeight: 20 },
   flex: { flex: 1, minWidth: 0 },
   sheetBody: { gap: 12 },
   buttons: { gap: 10 },

@@ -154,7 +154,7 @@ export default function MergedBillScreen() {
       <Stack.Screen options={{ title: 'Bill gộp', headerShown: false }} />
       <ScreenTitle title="Bill gộp" topInset={insets.top} />
       <KeyboardAwareScrollView contentContainerStyle={[styles.content, { paddingBottom: 24 + insets.bottom + (canPay ? PAY_ACTION_BAR_CLEARANCE : 0) }]}>{body}</KeyboardAwareScrollView>
-      <BillPayFlow billIds={scopeIds} pairs={pairs} scope={`Gộp ${merged.bills.length} bill`} visible={canPay} reload={reload} />
+      <BillPayFlow billIds={scopeIds} bills={bills} pays={pays} pairs={pairs} scope={`Gộp ${merged.bills.length} bill`} visible={canPay} reload={reload} />
     </View>
   );
 }

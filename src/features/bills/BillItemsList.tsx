@@ -2,6 +2,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/components/app-text';
 import { CheckSlot } from '@/components/check-slot';
+import type { PayItem } from '@/components/payment-panel';
 import { BILL_OWNER_NAME } from '@/domain/bills';
 import { isPickableBill } from '@/domain/pickedPayment';
 import type { BillPair, BillPairItem } from '@/domain/billPairs';
@@ -20,6 +21,11 @@ export function signOf(pair: Pick<BillPair, 'from' | 'to'>, offset: boolean): Si
   const forward: Sign = pair.from === BILL_OWNER_NAME ? '−' : pair.to === BILL_OWNER_NAME ? '+' : '';
   if (!forward || !offset) return forward;
   return forward === '−' ? '+' : '−';
+}
+
+/** Các khoản bill còn nợ (cùng chiều cặp) dạng danh sách tích chọn của "Thanh toán một phần": xếp cũ trước, khoá là mã bill. */
+export function billPayItems(items: readonly BillPairItem[]): PayItem[] {
+  return byDate(items.filter(isPickableBill)).map((item) => ({ key: item.billId, title: item.title || 'Không tên', sub: formatVnDate(item.date), amount: item.remaining }));
 }
 
 /** Chế độ chọn khoản bill để thanh toán: các bill đã tích và hàm tích / bỏ tích một bill. */

@@ -8,7 +8,7 @@ import { EmptyState, Panel, PrimaryButton, ScreenTitle, TransactionRow } from '@
 import { PaymentPanel } from '@/components/payment-panel';
 import { SvgIcon } from '@/components/svg-icon';
 import { useToast } from '@/components/toast';
-import { recordPersonBillPaymentSynced } from '@/data/payService';
+import { recordPersonBillPaymentSynced, recordPickedPartsSynced } from '@/data/payService';
 import { personBillRows } from '@/domain/billPerson';
 import { DEBT_ZERO } from '@/domain/ledger';
 import { periodFromParams, periodTitle } from '@/domain/expenses';
@@ -118,8 +118,16 @@ export default function PersonBillsScreen() {
               remaining={data.remaining}
               payer={payer}
               receiver={receiver}
-              note="Trừ vào các bill còn nợ từ cũ đến mới."
+              note="Trả hết nợ các bill còn lại."
               onPay={pay}
+              items={data.rows
+                .filter((row) => row.remaining >= DEBT_ZERO && (row.dir < 0) === (data.from === 'Tôi'))
+                .map((row) => ({ key: row.id, title: row.title, sub: formatVnDate(row.date), amount: row.remaining }))}
+              onPayParts={async (parts) => {
+                const result = await recordPickedPartsSynced({ bill: { from: data.from, to: data.to, parts } });
+                if (result.value.message) toast.show(result.value.message);
+                await reload();
+              }}
               onDone={() => setPanelOpen(false)}
               onFailure={(e) => toast.show(describeDebtError(e))}
             />

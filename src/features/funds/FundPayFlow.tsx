@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/components/app-text';
-import { PaymentPanel, type PayChoice } from '@/components/payment-panel';
+import { PaymentPanel, type PayChoice, type PayItem } from '@/components/payment-panel';
 import { PaymentSheet } from '@/components/payment-sheet';
 import { SheetFrame, SheetHeader, useSheetClose } from '@/components/sheet-frame';
 import { useToast } from '@/components/toast';
@@ -13,6 +13,7 @@ import { newExpenseId } from '@/domain/expenses';
 import { combinedPayoutLimit, fundPersonTargets, maxPayoutNow, planCombinedPayout, type FundPayTarget } from '@/domain/fundAdvance';
 import { describeFundError } from '@/features/funds/hooks';
 import type { PersonDebtSide } from '@/domain/fundPerson';
+import type { PayPart } from '@/domain/splitPayment';
 import { useColors } from '@/hooks/use-colors';
 import type { FundData } from '@/types/fund';
 import { todayStr } from '@/utils/date';
@@ -76,16 +77,30 @@ export function useFundPay(reload: () => Promise<void> | void) {
   };
 }
 
+/** Các khoản quỹ dạng danh sách tích chọn của "Thanh toán một phần". */
+const fundPayItems = (targets: readonly FundPayTarget[], sub: (item: FundPayTarget) => string): PayItem[] => targets.map((item) => ({ key: item.key, title: item.title || 'Không tên', sub: sub(item), amount: item.remaining }));
+
+/** Các phần đã chia theo khoá → giao dịch của từng khoản quỹ. */
+const fundParts = (targets: readonly FundPayTarget[], parts: readonly PayPart[]) =>
+  parts.flatMap((part) => {
+    const target = targets.find((item) => item.key === part.key);
+    return target ? [{ target, amount: part.amount }] : [];
+  });
+
 /** Bảng thanh toán một khoản quỹ: hai nút toàn bộ / một phần (chỉ giới hạn bởi số còn nợ / còn giữ, không theo số còn lại của quỹ). */
 export function FundPayPanel({
   item,
   payer,
   receiver,
   onPay,
+  items,
+  onPayParts,
   onDone,
   onFailure,
 }: {
   item: FundPayTarget;
+  items?: readonly PayItem[];
+  onPayParts?: (parts: PayPart[]) => Promise<void>;
   payer: string;
   receiver: string;
   onPay: (amount: number) => Promise<void>;
@@ -96,10 +111,12 @@ export function FundPayPanel({
   const partialOfRemaining = item.kind === 'payout' && limited < item.remaining;
   const choices: PayChoice[] = [
     { id: 'max', label: partialOfRemaining ? 'Thanh toán tối đa' : 'Thanh toán toàn bộ', amount: limited },
-    { id: 'partial', label: 'Thanh toán một phần', max: limited, placeholder: 'Số tiền thanh toán' },
+    { id: 'partial', label: 'Thanh toán một phần', max: items?.length ? null : limited, placeholder: 'Số tiền thanh toán' },
   ];
   return (
     <PaymentPanel
+      items={items}
+      onPayParts={onPayParts}
       remaining={limited}
       choices={choices}
       payer={payer}
@@ -137,12 +154,13 @@ export function FundPayFlow(props: FlowProps) {
 
 /**
  * Trang "Quỹ nợ": các khoản quỹ nợ người đó được GỘP thành MỘT lần thanh toán, không chọn từng khoản. Toàn bộ = trả hết số trả được ngay (tối đa bằng tổng còn nợ);
- * một phần = nhập số, ưu tiên khoản CŨ NHẤT trước rồi lần lượt các khoản sau cho đến hết (`planCombinedPayout`).
+ * một phần = tích các khoản rồi nhập số, khoản LỚN NHẤT được trả hết trước (`splitLargestFirst`).
  */
 function FundOwedFlow({ data, person, scope, reload, onClose, onSelectItems }: FlowProps) {
   const colors = useColors();
   const toast = useToast();
   const { payMany } = useFundPay(reload);
+  const fundName = (id: string) => data.funds.find((fund) => fund.id === id)?.name ?? 'Quỹ';
   const owed = fundPersonTargets(data, scope, person).filter((item) => item.kind === 'payout');
   const limit = combinedPayoutLimit(owed);
   if (limit <= 0) return null;
@@ -164,6 +182,8 @@ function FundOwedFlow({ data, person, scope, reload, onClose, onSelectItems }: F
         receiver={person}
         onSelectItems={onSelectItems}
         warning={limited ? `Quỹ chỉ có thể quyết toán tối đa ${formatVnd(limit)}` : undefined}
+        items={fundPayItems(owed, (item) => fundName(item.fundId))}
+        onPayParts={(parts) => payMany(fundParts(owed, parts))}
         onPay={(amount) => payMany(planCombinedPayout(owed, amount))}
         onDone={onClose}
         onFailure={(e) => toast.show(describeFundError(e))}
@@ -175,7 +195,7 @@ function FundOwedFlow({ data, person, scope, reload, onClose, onSelectItems }: F
 function FundSingleFlow({ data, person, scope, side, reload, onClose }: FlowProps) {
   const colors = useColors();
   const toast = useToast();
-  const { pay } = useFundPay(reload);
+  const { pay, payMany } = useFundPay(reload);
   const targets = fundPersonTargets(data, scope, person).filter((item) => !isFundPayBlocked(item) && (!side || (item.kind === 'payout') === (side === 'owed')));
   const [pickedKey, setPickedKey] = useState<string | null>(() => (targets.length === 1 ? targets[0].key : null));
   /** Đang chuyển từ tờ chọn khoản sang tờ thanh toán: tờ chọn đóng xong thì KHÔNG đóng cả luồng. */
@@ -184,6 +204,8 @@ function FundSingleFlow({ data, person, scope, side, reload, onClose }: FlowProp
 
   const target = targets.find((item) => item.key === pickedKey) ?? null;
   if (targets.length === 0) return null;
+  // Các khoản cùng loại và cùng quỹ với khoản đã chọn: tích chọn được khi "Thanh toán một phần".
+  const siblings = target ? targets.filter((item) => item.kind === target.kind && item.fundId === target.fundId) : [];
 
   if (!target) {
     return (
@@ -222,6 +244,8 @@ function FundSingleFlow({ data, person, scope, side, reload, onClose }: FlowProp
         item={target}
         payer={target.kind === 'payout' ? fundName(target.fundId) : person}
         receiver={target.kind === 'payout' ? person : fundName(target.fundId)}
+        items={siblings.length > 1 ? fundPayItems(siblings, (item) => FUND_PAY_KIND_LABEL[item.kind]) : undefined}
+        onPayParts={(parts) => payMany(fundParts(siblings, parts))}
         onPay={(amount) => pay(target, amount)}
         onDone={onClose}
         onFailure={(e) => toast.show(describeFundError(e))}

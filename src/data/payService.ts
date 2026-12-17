@@ -12,12 +12,16 @@ import { MERGED_PAY_LABEL } from '@/domain/billAllocation';
 import { debtTransferDrafts, debtTransferOptions, newDebtTransferGroupId, withTransferPartners } from '@/domain/billDebtTransfer';
 import { spokenName } from '@/domain/transferBills';
 import { billPairKey, buildBillPairs, buildBillPairsFor } from '@/domain/billPairs';
+import { billTransferStatuses } from '@/domain/billPayment';
+import { loanLineViews } from '@/domain/loanAllocation';
+import type { PayPart } from '@/domain/splitPayment';
 import { checkPairPayment, pairAmountDraft, personBillRows } from '@/domain/billPerson';
 import { debtPaymentMessage, planDebtPayment, type DebtPayOption } from '@/domain/debtPay';
 import {
   checkUndoMerge,
   debtEvents,
   LOAN_PICK_LABEL,
+  loanLines,
   finalizeNewPays,
   mergeAmount,
   mergeDrafts,
@@ -211,6 +215,52 @@ export async function updatePayGroupSynced(
     lbl: 'Thanh toán bill',
   };
   return thenSync(await replacePayGroup(ids, replacement));
+}
+
+/** Các phần "Thanh toán một phần" theo khoản đã tích: nợ bill (`key` = mã bill, chiều `from` → `to`) và / hoặc nợ vay với `name` (`key` = mã khoản vay). Đã xếp khoản lớn trước. */
+export interface PickedParts {
+  bill?: { from: string; to: string; parts: readonly PayPart[] };
+  loan?: { name: string; parts: readonly PayPart[]; titles: readonly string[] };
+}
+
+/**
+ * Ghi "Thanh toán một phần" theo khoản đã tích, mọi phần trong MỘT lần lưu. Mỗi phần nợ bill là một khoản trả chỉ trừ vào đúng bill đó; nợ vay là một khoản trả ghi đích danh các khoản
+ * (trừ theo thứ tự đưa vào). Kiểm tra lại số còn phải trả của từng khoản ngay lúc ghi: có khoản không còn đủ thì ném `PayInputError` và không ghi gì.
+ */
+export async function recordPickedPartsSynced(input: PickedParts): Promise<SyncedPayChange<RecordResult>> {
+  const [bills, pays] = await Promise.all([loadBills(), loadPays()]);
+  const changed = () => new PayInputError('Khoản cần thanh toán đã thay đổi, hãy mở lại bảng thanh toán.');
+  const drafts: PayDraft[] = [];
+  const messages: PayDraft[] = [];
+  if (input.bill?.parts.length) {
+    const { from, to, parts } = input.bill;
+    const statuses = billTransferStatuses(bills, pays);
+    for (const part of parts) {
+      const remaining = (statuses.get(part.key) ?? []).filter((item) => item.from === from && item.to === to).reduce((sum, item) => sum + item.remaining, 0);
+      const check = checkPairPayment(remaining, part.amount);
+      if (!check.ok) throw changed();
+      drafts.push({ kind: 'billpay', from, to, amt: check.amount, lbl: MERGED_PAY_LABEL, bills: [part.key] });
+    }
+    messages.push({ kind: 'billpay', from, to, amt: drafts.reduce((sum, draft) => sum + draft.amt, 0) });
+  }
+  if (input.loan?.parts.length) {
+    const { name, parts, titles } = input.loan;
+    const events = debtEvents(bills, pays);
+    const debt = personLedger(events, name);
+    const views = loanLineViews(loanLines(events, name), debt.loan);
+    for (const part of parts) {
+      const view = views.find((item) => item.kind === 'debt' && item.line.id === part.key);
+      if (!view || part.amount > view.remaining) throw changed();
+    }
+    const base = paymentDraft(debt, 'loan', parts.reduce((sum, part) => sum + part.amount, 0));
+    if (!base) throw changed();
+    const draft = { ...base, note: `Trả: ${titles.join(', ')}`, lbl: LOAN_PICK_LABEL, bills: parts.map((part) => part.key) };
+    drafts.push(draft);
+    messages.push(draft);
+  }
+  if (!drafts.length) return { value: NOTHING, syncFailed: false };
+  await recordDrafts(drafts);
+  return thenSync({ recorded: true, message: debtPaymentMessage(messages) });
 }
 
 /** Xoá khoản trả (hoặc cả nhóm hiển thị chung; khoản thuộc một lần chuyển nợ bill thì xoá cả lần đó); khoản chi cá nhân liên kết bị dọn trong bước đồng bộ. */
